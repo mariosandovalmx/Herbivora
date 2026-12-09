@@ -112,7 +112,7 @@ PIPELINE_RESOLUTION = 1024
 
 BIREFNET_DEFAULTS: dict[str, bool | float | int | str] = {
     "birefnet_known_diameter_mm": 6.0,
-    "birefnet_hybrid_mode": "birefnet_primary",
+    "birefnet_hybrid_mode": "evidence",
     "birefnet_seg_resolution": PIPELINE_RESOLUTION,
     "birefnet_output_size": PIPELINE_RESOLUTION,
     "birefnet_agreement_threshold": 0.85,
@@ -144,15 +144,17 @@ CONTOUR_METHOD_LABELS = {
 
 # Contour tab: user-selected leaf margin / morphology for reconstruction.
 MORPHOLOGY_CHOICES = ("auto", "smooth", "serrated", "lobed", "compound")
+CONTOUR_MODES = (*MORPHOLOGY_CHOICES, "auto_legacy")
 MORPHOLOGY_LABELS = {
     "auto": "Auto",
+    "auto_legacy": "Auto (legacy)",
     "smooth": "Entire",
     "serrated": "Serrated",
     "lobed": "Lobed",
     "compound": "Compound",
 }
 MORPHOLOGY_DESCRIPTIONS = {
-    "auto": "Detect leaf type automatically from the silhouette.",
+    "auto": "Compare the available contour models and flag disagreement for review.",
     "smooth": "Entire / smooth margin. Missing bites can be closed toward a smooth outline.",
     "serrated": "Toothed or serrated margin. Keep teeth; only fill larger isolated bites.",
     "lobed": "Lobed or pinnatifid. Do not fill natural sinuses between lobes.",
@@ -308,7 +310,14 @@ def analyzed_meta_path(analyzed_jpg: Path) -> Path:
 
 def unlink_analyzed_artifacts(analyzed_dir_path: Path, stem_variant: str) -> None:
     """Remove analyzed JPG and editable sidecars for one stem variant."""
-    for suffix in ("_analyzed.jpg", "_damage_mask.png", "_leaf_roi.png", "_meta.json"):
+    for suffix in (
+        "_analyzed.jpg",
+        "_damage_mask.png",
+        "_leaf_roi.png",
+        "_meta.json",
+        "_marginal_loss.png",
+        "_internal_loss.png",
+    ):
         (analyzed_dir_path / f"{stem_variant}{suffix}").unlink(missing_ok=True)
 
 

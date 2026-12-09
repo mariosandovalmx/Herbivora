@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from tkinter import messagebox
 
 import customtkinter as ctk
@@ -90,7 +91,7 @@ class ContourTab(ctk.CTkFrame):
             shape_frame,
             text=(
                 "Choose the margin type so reconstruction preserves natural "
-                "serrations or lobes. Auto detects from the silhouette."
+                "serrations or lobes. Auto compares available contour models."
             ),
             text_color="gray",
             wraplength=340,
@@ -172,7 +173,7 @@ class ContourTab(ctk.CTkFrame):
         label = MORPHOLOGY_LABELS.get(morph, morph)
         if ckpt.is_file():
             self._model_status.configure(
-                text=f"Active model ({label}): {ckpt.name}",
+                text=f"{label} checkpoint: {ckpt.name}",
                 text_color=("#1b5e20", "#81c784"),
             )
         else:
@@ -221,6 +222,8 @@ class ContourTab(ctk.CTkFrame):
         if morph not in MORPHOLOGY_CHOICES:
             morph = "auto"
         self._shape_selector.set_shape(morph, notify=False)
+        self._state.contour_legacy_auto = False
+        self._state.contour_reference_manifest = ""
         self._refresh_active_model_label()
         self.refresh_preview()
 
@@ -235,6 +238,8 @@ class ContourTab(ctk.CTkFrame):
         self._state.leaf_normalize_bg = True
         shape = self._shape_selector.get_shape()
         self._state.contour_morphology = shape if shape in MORPHOLOGY_CHOICES else "auto"
+        self._state.contour_legacy_auto = False
+        self._state.contour_reference_manifest = ""
         self._refresh_active_model_label()
         self._on_change()
 

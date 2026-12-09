@@ -47,6 +47,7 @@ class SegmentTab(ctk.CTkFrame):
         self._on_change = on_change
         self._run_cb = None
         self._low_confidence_stems: list[str] = []
+        self._segmentation_review_stems: list[str] = []
         self._pick_dot_stem: str | None = None
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(0, weight=1)
@@ -1164,8 +1165,8 @@ class SegmentTab(ctk.CTkFrame):
         )
         self._birefnet_mode = ctk.CTkComboBox(
             parent,
-            values=["birefnet_primary", "mobilesam_primary", "intersection", "union"],
-            width=160,
+            values=["evidence", "birefnet_primary", "mobilesam_primary", "intersection", "union"],
+            width=180,
         )
         self._birefnet_mode.grid(row=row, column=1, padx=4, pady=3, sticky="w")
         InfoButton(
@@ -1174,7 +1175,8 @@ class SegmentTab(ctk.CTkFrame):
             message=(
                 "BiRefNet provides precise leaf edges; MobileSAM selects which object is the leaf "
                 "(e.g. excludes the blue reference dot).\n\n"
-                "birefnet_primary (default, recommended): BiRefNet edges restricted to the SAM leaf.\n"
+                "evidence (default): score BiRefNet, MobileSAM, and an adaptive background prior; recover dark or pale tissue instead of cutting it at the SAM mask. Low-confidence images are marked for review.\n"
+                "birefnet_primary: legacy fusion. BiRefNet edges restricted to the SAM leaf; can cut a two-tone leaf in half.\n"
                 "mobilesam_primary: SAM defines the leaf; BiRefNet refines the boundary band.\n"
                 "intersection: keep overlap only (AND) — strictest; may shrink edges.\n"
                 "union: keep either mask (OR) — most inclusive; may add background."
@@ -1185,7 +1187,8 @@ class SegmentTab(ctk.CTkFrame):
         ctk.CTkLabel(
             parent,
             text=(
-                "birefnet_primary (default): precise edges within SAM leaf — recommended.\n"
+                "evidence (default): prior-guided fusion for white or yellow backgrounds.\n"
+                "birefnet_primary: legacy SAM-gated edges — reversible, but can clip a leaf.\n"
                 "mobilesam_primary: SAM body + BiRefNet edge refine — if BiRefNet picks extras.\n"
                 "intersection: overlap only (AND) — strictest; may clip borders.\n"
                 "union: either mask (OR) — largest; may include artifacts."
@@ -1561,15 +1564,7 @@ class SegmentTab(ctk.CTkFrame):
         from gui.pipeline import has_circle_override
 
         self._low_confidence_stems = []
-        # Scale / blue-dot warnings only apply when the Project checkbox is on.
-        if not self._state.remove_blue:
-            if self._pick_dot_stem is not None:
-                return
-            if self._is_interactive_method():
-                return
-            self._warn_banner.grid_remove()
-            return
-
+        self._segmentation_review_stems = []
         out_root = self._state.output_path()
         if out_root is not None:
             meta_dir = segmentation_dir(out_root) / "metadata"
@@ -1580,7 +1575,10 @@ class SegmentTab(ctk.CTkFrame):
                     except (OSError, json.JSONDecodeError):
                         continue
                     stem = meta.get("image_id", mf.stem)
-                    if has_circle_override(out_root, stem):
+                    segmentation = meta.get("segmentation") or {}
+                    if segmentation.get("review_required") or segmentation.get("low_confidence"):
+                        self._segmentation_review_stems.append(stem)
+                    if not self._state.remove_blue or has_circle_override(out_root, stem):
                         continue
                     circle = meta.get("circle")
                     if circle is None:
@@ -1597,15 +1595,24 @@ class SegmentTab(ctk.CTkFrame):
             # Interactive banner takes precedence.
             return
 
-        n = len(self._low_confidence_stems)
-        if n > 0:
-            self._warn_label.configure(
-                text=f"⚠ Blue dot detection uncertain in {n} image(s) — scale may be wrong."
-            )
-            self._warn_btn.configure(text="Adjust blue dot", command=self._on_adjust_blue_dot)
-            self._warn_banner.grid()
-        else:
+        notes = []
+        if self._low_confidence_stems:
+            n = len(self._low_confidence_stems)
+            notes.append(f"Blue dot detection uncertain in {n} image(s) — scale may be wrong.")
+        if self._segmentation_review_stems:
+            n = len(self._segmentation_review_stems)
+            notes.append(f"Segmentation needs review in {n} image(s).")
+        if not notes:
             self._warn_banner.grid_remove()
+            return
+        self._warn_label.configure(text=" ".join(notes))
+        if self._low_confidence_stems:
+            self._warn_btn.configure(
+                text="Adjust blue dot", command=self._on_adjust_blue_dot, state="normal"
+            )
+        else:
+            self._warn_btn.configure(text="Review", state="disabled")
+        self._warn_banner.grid()
 
     def _on_adjust_blue_dot(self) -> None:
         if not self._state.remove_blue:

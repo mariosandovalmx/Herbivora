@@ -25,8 +25,31 @@ leaf:
 
 # ---- Hybrid model strategy ----
 hybrid:
-  mode: "birefnet_primary"
+  mode: "evidence"                 # birefnet_primary remains the reversible legacy fusion
+  legacy_mode: "birefnet_primary"
   agreement_threshold: 0.85
+  shadow_legacy: true              # record the legacy mask; do not replace the selected leaf
+  evidence:
+    accept_score: 0.72
+    border_frac: 0.08
+    chroma_mad_k: 6.0
+    shadow_chroma_k: 3.5
+    gap_frac: 0.04
+    prior_recall_min: 0.90
+    border_fp_max: 0.03
+    max_foreground_fraction: 0.92
+    hole_artifact_frac: 0.002
+    birefnet_thresholds: [0.30, 0.50, 0.70]
+    sam_max_inferences: 2          # one normal prompt; one recovery prompt only when required
+    sam_box_fallback: true
+    weights:
+      agreement: 0.22
+      prior_coverage: 0.24
+      border_rejection: 0.16
+      positive_points: 0.14
+      negative_points: 0.10
+      continuity: 0.08
+      geometry: 0.06
 
 # ---- Output ----
 background_color: [255, 255, 255]

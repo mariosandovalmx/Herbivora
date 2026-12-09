@@ -184,6 +184,11 @@ def _materialize_snapshot_symlinks() -> None:
 # --------------------------------------------------------------------------- #
 
 def get_device() -> torch.device:
+    requested = os.environ.get("HERBIVORA_DEVICE")
+    if requested == "cpu":
+        return torch.device("cpu")
+    if requested == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("CUDA was requested but is not available.")
     if torch.cuda.is_available():
         return torch.device("cuda")
     mps = getattr(torch.backends, "mps", None)
@@ -219,6 +224,7 @@ def load_birefnet(device: torch.device):
 
     _repair_birefnet_configs()
     cached = _birefnet_is_cached()
+    revision = os.environ.get("HERBIVORA_BIREFNET_REVISION")
 
     def _from_pretrained(*, local_only: bool):
         return AutoModelForImageSegmentation.from_pretrained(
@@ -226,6 +232,7 @@ def load_birefnet(device: torch.device):
             trust_remote_code=True,
             cache_dir=str(_BIREFNET_CACHE_DIR),
             local_files_only=local_only,
+            **({"revision": revision, "code_revision": revision} if revision else {}),
         )
 
     try:
@@ -258,8 +265,13 @@ def load_birefnet(device: torch.device):
 
 def run_birefnet(image_bgr: np.ndarray, model,
                  size: int = 1024,
-                 device: torch.device | None = None) -> np.ndarray:
-    """Run BiRefNet_lite and return a boolean mask (H, W) at original resolution."""
+                 device: torch.device | None = None,
+                 return_probability: bool = False) -> np.ndarray:
+    """Run BiRefNet_lite and return a boolean mask (H, W) at original resolution.
+
+    ``return_probability=True`` keeps the sigmoid output in ``[0, 1]`` so later
+    stages can try more than one threshold. The default remains the 0.5 mask.
+    """
     from torchvision import transforms
     from PIL import Image
 
@@ -288,6 +300,8 @@ def run_birefnet(image_bgr: np.ndarray, model,
 
     mask_small = pred.numpy()
     mask_full = cv2.resize(mask_small, (W, H), interpolation=cv2.INTER_LINEAR)
+    if return_probability:
+        return np.clip(mask_full, 0.0, 1.0).astype(np.float32)
     return mask_full > 0.5
 
 
@@ -519,6 +533,90 @@ def run_mobilesam_box(image_bgr: np.ndarray, model,
     m = np.zeros((H, W), dtype=bool)
     m[max(0, y1):min(H, y2), max(0, x1):min(W, x2)] = True
     return m
+
+
+def run_mobilesam_prompt_masks(
+    image_bgr: np.ndarray,
+    model,
+    positive_points: list[tuple[int, int]],
+    negative_points: list[tuple[int, int]] | None = None,
+    *,
+    conf: float = 0.05,
+    on_failure: str = "empty",
+) -> list[np.ndarray]:
+    """Return every MobileSAM mask for a point prompt.
+
+    ``on_failure="empty"`` yields no mask. It does not substitute the whole
+    image, which the automatic single-point path can still do.
+    """
+    height, width = image_bgr.shape[:2]
+    if not positive_points:
+        return []
+    image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
+    points: list[list[int]] = []
+    labels: list[int] = []
+    for x, y in positive_points:
+        points.append([int(max(0, min(width - 1, round(x)))), int(max(0, min(height - 1, round(y))))])
+        labels.append(1)
+    for x, y in negative_points or []:
+        px = int(max(0, min(width - 1, round(x))))
+        py = int(max(0, min(height - 1, round(y))))
+        if [px, py] in points:
+            continue
+        points.append([px, py])
+        labels.append(0)
+    try:
+        results = model(
+            image_rgb,
+            points=[points],
+            labels=[labels],
+            verbose=False,
+            conf=conf,
+        )
+        if results and results[0].masks is not None:
+            masks = results[0].masks.data.cpu().numpy()
+            return [mask for mask in (_resize_sam_mask(item, width, height) for item in masks) if mask.any()]
+    except Exception as exc:
+        print(f"[MobileSAM] prompt inference error: {exc}")
+    if on_failure == "full":
+        return [np.ones((height, width), dtype=bool)]
+    return []
+
+
+def run_mobilesam_box_masks(
+    image_bgr: np.ndarray,
+    model,
+    box: tuple[int, int, int, int],
+    *,
+    on_failure: str = "box",
+) -> list[np.ndarray]:
+    """Return every MobileSAM mask for a box prompt.
+
+    ``on_failure="box"`` preserves the historical filled rectangle. The evidence
+    fusion uses ``on_failure="empty"`` so a failed prompt cannot become a leaf.
+    """
+    height, width = image_bgr.shape[:2]
+    x1, y1, x2, y2 = box
+    image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
+    try:
+        results = model(
+            image_rgb,
+            bboxes=[[x1, y1, x2, y2]],
+            verbose=False,
+        )
+        if results and results[0].masks is not None:
+            masks = results[0].masks.data.cpu().numpy()
+            found = [_resize_sam_mask(item, width, height) for item in masks]
+            found = [mask for mask in found if mask.any()]
+            if found:
+                return found
+    except Exception as exc:
+        print(f"[MobileSAM] box inference error: {exc}")
+    if on_failure == "empty":
+        return []
+    fallback = np.zeros((height, width), dtype=bool)
+    fallback[max(0, y1):min(height, y2), max(0, x1):min(width, x2)] = True
+    return [fallback]
 
 
 # --------------------------------------------------------------------------- #

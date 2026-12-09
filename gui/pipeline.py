@@ -52,10 +52,15 @@ def copy_leaf_masks_to_segmentation(output_root: Path, log: LogFn | None = None)
         if log:
             log(f"Masks folder does not exist: {src_masks}")
         return 0
+    import json
+
     for mf in src_masks.glob("*_leaf_mask.png"):
         stem = mf.stem
         if stem.endswith("_leaf_mask"):
             stem = stem[: -len("_leaf_mask")]
+        audit_path = preview / "metadata" / f"{stem}.json"
+        if audit_path.is_file() and json.loads(audit_path.read_text(encoding="utf-8")).get("status") != "ok":
+            continue
         leaf_id = stem[: -len("_white_bg")] if stem.lower().endswith("_white_bg") else stem
         shutil.copy2(mf, dest / f"{leaf_id}_mask.png")
         n += 1
@@ -278,7 +283,7 @@ def build_recon_unet_shape_args(state: ProjectState) -> list[str]:
     from gui.paths import (
         DEFAULT_UNET_SHAPE_CONFIG,
         MORPHOLOGY_CHOICES,
-        MORPHOLOGY_LABELS,
+        MORPHOLOGY_MODEL_STATE_ATTR,
         resolve_unet_shape_for_state,
     )
     args = [
@@ -296,7 +301,13 @@ def build_recon_unet_shape_args(state: ProjectState) -> list[str]:
         args.extend(["--checkpoint", str(p_ckpt)])
     if p_cfg.is_file():
         args.extend(["--config", str(p_cfg)])
-    args.extend(["--morphology", morph])
+    args.extend(["--morphology", "auto_legacy" if morph == "auto" and state.contour_legacy_auto else morph])
+    if state.contour_reference_manifest:
+        args.extend(["--reference-manifest", str(Path(state.contour_reference_manifest).resolve())])
+    for profile, attr in MORPHOLOGY_MODEL_STATE_ATTR.items():
+        value = getattr(state, attr, "")
+        if value and Path(value).is_file():
+            args.extend(["--specialist", f"{profile}={Path(value).resolve()}"])
     return args
 
 
@@ -540,6 +551,9 @@ def build_analyze_args(state: ProjectState) -> list[str]:
         "--unet-size", str(state.unet_size),
         "--roi-mode", state.validate_roi_mode(),
     ]
+    openings_dir = leaf_roi_preview_dir(out_root) / "natural_openings"
+    if any(openings_dir.glob("*_exclude.png")):
+        args.extend(["--natural-openings-dir", str(openings_dir)])
     # fill_marginal + edge_artifact_filter are always enabled (no GUI toggles).
     # draw_hull_line is always off (option removed from GUI).
     state.fill_marginal = True

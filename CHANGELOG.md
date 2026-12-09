@@ -5,6 +5,20 @@ All notable changes to Herbivora are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.5] — 2026-12-09
+
+### Added
+- Headless runs with `herbivora_batch.py`. Each output folder records source, weight, and stage hashes in `run_manifest.json`.
+- Opt-in damage schema `damage-v2` (chewing tissue loss, frass, undamaged tissue, mine, necrosis, and tear), trained with `train_damage.py`. Legacy measurements remain the default until a damage-v2 checkpoint is used.
+- Hybrid segmentation can fuse BiRefNet and MobileSAM from leaf color and model agreement, and it flags pixels that fail those checks for review.
+- Optional spatial exports place the visible mask and the projected contour and damage masks back on the original image.
+- `validation/` scores exported predictions against independent reference masks. It does not run Herbivora and it does not infer ground truth from the predictions.
+- A contour training manifest can be audited before fine-tuning, and a headless run can align an intact reference leaf from two landmarks and exclude marked natural openings.
+
+### Changed
+- The Contour tab now offers only Auto or a selected leaf type. The legacy Auto checkbox and the reference/openings buttons are no longer shown.
+- Auto contour selection now falls back to the Entire/smooth specialist and marks the leaf for review when the initially selected candidate infers more area than the visible tissue or has low agreement on added tissue. Contour metadata records the initial candidate, final candidate, decision reason, candidate metrics, and operational thresholds. These thresholds were not tuned on the bundled test images.
+
 ## [1.4.4] — 2026-09-29
 
 ### Changed

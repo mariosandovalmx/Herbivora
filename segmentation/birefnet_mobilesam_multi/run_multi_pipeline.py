@@ -32,10 +32,10 @@ for _p in (str(_SINGLE_LEAF), str(_REPO_ROOT), str(_HERE)):
 from image_io import VALID_IMAGE_EXTENSIONS as VALID_EXT, load_bgr  # noqa: E402
 
 try:
-    from .cc_instances import LeafInstance, extract_leaf_instances  # noqa: E402
+    from .cc_instances import LeafInstance, extract_leaf_instances, touching_pairs  # noqa: E402
     from .export_leaf import export_leaf_outputs, leaf_output_stem  # noqa: E402
 except ImportError:
-    from cc_instances import LeafInstance, extract_leaf_instances  # noqa: E402
+    from cc_instances import LeafInstance, extract_leaf_instances, touching_pairs  # noqa: E402
     from export_leaf import export_leaf_outputs, leaf_output_stem  # noqa: E402
 
 from utils.circle_utils import detect_blue_circle  # noqa: E402
@@ -230,14 +230,21 @@ def process_image_multi(
 
     results: list[dict] = []
     scale = circle_info.get("mm2_per_px2")
-
+    refined = []
     for inst in instances:
-        out_stem = leaf_output_stem(stem, inst.leaf_index)
         M_final, seg_meta = _refine_instance(image, inst, M_bi, cfg, mobilesam)
         if M_final.sum() == 0:
             print(f"    leaf_{inst.leaf_index}: empty mask, skip")
             continue
+        refined.append((inst, M_final, seg_meta))
 
+    contacts = touching_pairs([mask for _, mask, _ in refined])
+    for index, (inst, M_final, seg_meta) in enumerate(refined):
+        out_stem = leaf_output_stem(stem, inst.leaf_index)
+        neighbors = [
+            leaf_output_stem(stem, refined[j if i == index else i][0].leaf_index)
+            for i, j in sorted(contacts) if index in (i, j)
+        ]
         M_solid = fill_holes(M_final) if cfg["leaf"].get("fill_internal_holes") else M_final
         silhouette_px = int(M_solid.sum())
         remaining_px = int(M_final.sum())
@@ -247,8 +254,13 @@ def process_image_multi(
 
         meta: dict = {
             "image_id": out_stem,
+            "leaf_id": out_stem,
             "parent_image_id": stem,
             "leaf_index": inst.leaf_index,
+            "source_image_name": image_path.name,
+            "detected_instances": len(refined),
+            "touching_detected_neighbor": bool(neighbors),
+            "touching_leaf_ids": neighbors,
             "original_size": [orig_w, orig_h],
             "scale_source": "original_photo",
             "pre_ratio": [1.0, 1.0],
@@ -275,6 +287,8 @@ def process_image_multi(
             "measurement_space": "original_resolution",
             "multi_leaf": True,
         }
+        x, y, w, h = cv2.boundingRect(M_final.astype(np.uint8))
+        meta["leaf_bbox_xyxy"] = [x, y, x + w, y + h]
 
         out_img, _out_mask = export_leaf_outputs(
             image_bgr=image,

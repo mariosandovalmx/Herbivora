@@ -12,6 +12,7 @@ Usage (from repo root):
 from __future__ import annotations
 
 import argparse
+import json
 import random
 import sys
 import time
@@ -50,6 +51,8 @@ VALID_EXT = {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}
 
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+
+from contour.training.lineage import load_partition
 
 
 def _build_augmentations(img_size: int, training: bool) -> A.Compose:
@@ -228,12 +231,17 @@ class BoundaryWeightedBCEDiceLoss(nn.Module):
 
 
 @torch.inference_mode()
-def compute_metrics(model: nn.Module, loader: DataLoader, loss_fn: nn.Module, device: str, amp: bool) -> dict[str, float]:
+def compute_metrics(
+    model: nn.Module, loader: DataLoader, loss_fn: nn.Module, device: str, amp: bool,
+    leaf_ids: list[str] | None = None,
+) -> dict[str, float]:
     model.eval()
     use_cuda = device.startswith("cuda")
     loss_accum = torch.tensor(0.0, device=device)
     iou_accum = torch.tensor(0.0, device=device)
     n_batches = 0
+    by_leaf: dict[str, list[float]] = defaultdict(list)
+    position = 0
     for x, y in loader:
         x = x.to(device, non_blocking=True)
         y = y.to(device, non_blocking=True)
@@ -246,10 +254,18 @@ def compute_metrics(model: nn.Module, loader: DataLoader, loss_fn: nn.Module, de
         preds = (logits.float().sigmoid() > 0.5).float()
         inter = (preds * y).sum(dim=(2, 3))
         union = (preds + y).clamp(0, 1).sum(dim=(2, 3))
-        iou_accum += (inter / (union + 1e-6)).mean()
+        ious = inter / (union + 1e-6)
+        iou_accum += ious.mean()
+        if leaf_ids is not None:
+            for value in ious.flatten().tolist():
+                by_leaf[leaf_ids[position]].append(value)
+                position += 1
         n_batches += 1
     n = max(n_batches, 1)
-    return {"loss": (loss_accum / n).item(), "iou": (iou_accum / n).item()}
+    if leaf_ids is not None and position != len(leaf_ids):
+        raise ValueError("Tuning loader does not match the ordered lineage manifest.")
+    val_iou = float(np.mean([np.mean(values) for values in by_leaf.values()])) if by_leaf else (iou_accum / n).item()
+    return {"loss": (loss_accum / n).item(), "iou": val_iou}
 
 
 def build_model(encoder: str, in_channels: int, out_channels: int) -> nn.Module:
@@ -279,7 +295,7 @@ def _load_weights(model: nn.Module, path: Path, device: str) -> None:
 
 def train(cfg: dict, resume: bool, device_override: str | None) -> None:
     d, m, t, p = cfg["data"], cfg["model"], cfg["training"], cfg["paths"]
-    dataset_dirs = _dataset_dirs(d)
+    partition = load_partition(Path(d["split_manifest"])) if d.get("split_manifest") else None
     img_size = int(d["image_size"])
     val_split = float(d.get("val_split", 0.15))
     epochs = int(t.get("epochs", 40))
@@ -298,9 +314,18 @@ def train(cfg: dict, resume: bool, device_override: str | None) -> None:
     device = device_override or ("cuda" if torch.cuda.is_available() else "cpu")
     use_cuda = device.startswith("cuda")
 
-    all_pairs = build_mask_pairs_many(dataset_dirs, d["damaged_masks_subdir"], d["clean_masks_subdir"])
-    n_total = len(all_pairs)
-    train_pairs, val_pairs = _split_pairs_by_leaf(all_pairs, val_split, seed=42)
+    partition_hash = None
+    if partition is None:
+        all_pairs = build_mask_pairs_many(_dataset_dirs(d), d["damaged_masks_subdir"], d["clean_masks_subdir"])
+        train_pairs, val_pairs = _split_pairs_by_leaf(all_pairs, val_split, seed=42)
+        print("[train] Legacy filename grouping. This does not certify training lineage.")
+    else:
+        train_pairs, val_pairs = partition.train, partition.tune
+        partition_hash = partition.audit["manifest_sha256"]
+        print("[train] Audited partition:", json.dumps(partition.audit))
+    n_total = len(train_pairs) + len(val_pairs)
+    if not train_pairs or not val_pairs:
+        raise ValueError("Train and tuning partitions must both be nonempty.")
 
     train_ds = LeafShapeDataset(train_pairs, img_size, training=True)
     val_ds = LeafShapeDataset(val_pairs, img_size, training=False)
@@ -333,6 +358,8 @@ def train(cfg: dict, resume: bool, device_override: str | None) -> None:
 
     if resume and save_last.is_file():
         ckpt = torch.load(save_last, map_location=device, weights_only=False)
+        if ckpt.get("partition_sha256") != partition_hash:
+            raise ValueError("Cannot resume with a different training partition or selection metric.")
         _load_weights(model, save_last, device)
         optimizer.load_state_dict(ckpt["optim_state"])
         scheduler.load_state_dict(ckpt["sched_state"])
@@ -368,7 +395,10 @@ def train(cfg: dict, resume: bool, device_override: str | None) -> None:
             ep_loss += loss.detach()
         scheduler.step()
         avg_loss = (ep_loss / max(len(train_loader), 1)).item()
-        val_m = compute_metrics(model, val_loader, loss_fn, device, use_amp)
+        val_m = compute_metrics(
+            model, val_loader, loss_fn, device, use_amp,
+            partition.tuning_leaf_ids if partition is not None else None,
+        )
         print(
             f"Epoch {epoch+1:3d}/{epochs}  loss={avg_loss:.4f}  "
             f"val_loss={val_m['loss']:.4f}  val_iou={val_m['iou']:.4f}  "
@@ -390,6 +420,7 @@ def train(cfg: dict, resume: bool, device_override: str | None) -> None:
                 "best_iou": best_iou,
                 "patience": patience,
                 "cfg": cfg,
+                "partition_sha256": partition_hash,
             },
             save_last,
         )
@@ -408,12 +439,21 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=DEFAULT_CFG)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--device", type=str, default=None)
+    parser.add_argument("--audit-only", action="store_true", help="Audit data.split_manifest without training.")
     args = parser.parse_args()
     cfg_path = args.config if args.config.is_file() else REPO_ROOT / args.config
     if not cfg_path.is_file():
         raise SystemExit(f"Config not found: {cfg_path}")
     with open(cfg_path, encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
+    manifest = cfg.get("data", {}).get("split_manifest")
+    if manifest:
+        cfg["data"]["split_manifest"] = str((cfg_path.parent / manifest).resolve())
+    if args.audit_only:
+        if not manifest:
+            parser.error("--audit-only requires data.split_manifest in the config.")
+        print(json.dumps(load_partition(Path(cfg["data"]["split_manifest"])).audit, indent=2))
+        return
     train(cfg, resume=args.resume, device_override=args.device)
 
 

@@ -22,10 +22,13 @@ def extract_partial_mask(
     threshold: int = 240,
     *,
     gentle: bool = False,
+    preserve_components: bool = False,
 ) -> np.ndarray:
     """Binary leaf mask (255=visible tissue) from a white-background crop."""
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     _, mask = cv2.threshold(gray, threshold, 255, cv2.THRESH_BINARY_INV)
+    if preserve_components:
+        return mask
 
     if gentle:
         kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
@@ -86,6 +89,7 @@ def reconstruct_mask(
     bridge_max_growth: float | None = None,
     morphology: str | None = None,
     seg_mask: np.ndarray | None = None,
+    visible_mask: np.ndarray | None = None,
 ) -> dict | None:
     """Complete a damaged leaf silhouette from a white-background RGB crop.
 
@@ -101,7 +105,12 @@ def reconstruct_mask(
         refine_unet_mask,
     )
 
-    partial = extract_partial_mask(bgr, threshold=white_thresh)
+    user_morph = (morphology or "auto").strip().lower()
+    partial = (
+        (visible_mask > 0).astype(np.uint8) * 255
+        if visible_mask is not None
+        else extract_partial_mask(bgr, threshold=white_thresh)
+    )
     if partial.max() == 0:
         return None
 
@@ -114,7 +123,6 @@ def reconstruct_mask(
         if partial.max() == 0:
             return None
 
-    user_morph = (morphology or "auto").strip().lower()
     if user_morph in ("", "auto", "none"):
         resolved = classify_morphology(partial)
         morph_source = "auto"
@@ -123,7 +131,7 @@ def reconstruct_mask(
         morph_source = "user"
 
     profile = get_morphology_profile(resolved)
-    if profile.get("gentle_partial"):
+    if profile.get("gentle_partial") and visible_mask is None:
         partial = extract_partial_mask(bgr, threshold=white_thresh, gentle=True)
 
     h0, w0 = partial.shape[:2]

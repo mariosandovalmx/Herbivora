@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Herbivora spatial validation manifest v1",
+  "type": "object",
+  "required": ["schema_version", "samples"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "run_id": {"$ref": "#/$defs/id"},
+    "damage_fraction_classes": {
+      "description": "Exhaustive class masks to union for end-to-end damage percentage; omit to disable.",
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"pattern": "^[a-z][a-z0-9_]*$", "type": "string"}
+    },
+    "samples": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/sample"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"},
+    "path": {"type": "string", "minLength": 1},
+    "asset": {
+      "type": "object", "required": ["path", "sha256"], "additionalProperties": false,
+      "properties": {
+        "path": {"$ref": "#/$defs/path"},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    },
+    "damage": {
+      "type": "object", "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+      "additionalProperties": {"$ref": "#/$defs/path"}
+    },
+    "sample": {
+      "type": "object", "required": ["id", "dataset_id", "split", "kind", "image", "leaves"],
+      "additionalProperties": false,
+      "if": {"properties": {"kind": {"const": "real"}}},
+      "then": {"properties": {"damage_origin": {"enum": ["natural", "physical_experimental", "none", "unknown"]}}},
+      "else": {"properties": {"damage_origin": {"const": "digital"}}},
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "dataset_id": {"$ref": "#/$defs/id"},
+        "split": {"enum": ["train", "tune", "test", "reference"]},
+        "kind": {"enum": ["real", "synthetic"]},
+        "damage_origin": {"enum": ["natural", "physical_experimental", "none", "unknown", "digital"]},
+        "background": {
+          "enum": [
+            "controlled_white", "controlled_yellow", "controlled_other",
+            "field", "other", "unknown"
+          ]
+        },
+        "illumination": {
+          "enum": ["even", "gradient", "shadow", "reflection", "mixed", "unknown"]
+        },
+        "green_tone": {
+          "enum": ["yellow_green", "mid_green", "dark_green", "senescent", "mixed", "unknown"]
+        },
+        "image": {"$ref": "#/$defs/asset"},
+        "leaves": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/leaf"}},
+        "predictions": {"type": "array", "items": {"$ref": "#/$defs/prediction"}},
+        "prediction_failure": {"type": "string", "minLength": 1}
+      }
+    },
+    "leaf": {
+      "type": "object",
+      "required": ["original_leaf_id", "plant_id", "source_dataset_id", "original"],
+      "additionalProperties": false,
+      "properties": {
+        "original_leaf_id": {"$ref": "#/$defs/id"},
+        "plant_id": {"$ref": "#/$defs/id"},
+        "source_dataset_id": {"$ref": "#/$defs/id"},
+        "original": {"$ref": "#/$defs/asset"},
+        "morphology": {"enum": ["smooth", "serrated", "lobed", "compound", "unknown"]},
+        "intensity_pct": {
+          "description": "Independent reference percentage for the prespecified study damage endpoint.",
+          "type": "number", "minimum": 0, "maximum": 100
+        },
+        "green_tone": {
+          "enum": ["yellow_green", "mid_green", "dark_green", "senescent", "mixed", "unknown"]
+        },
+        "reference": {"$ref": "#/$defs/reference"}
+      }
+    },
+    "reference": {
+      "type": "object", "required": ["isolation"], "additionalProperties": false,
+      "properties": {
+        "isolation": {"$ref": "#/$defs/path"},
+        "reconstruction": {"$ref": "#/$defs/path"},
+        "damage": {"$ref": "#/$defs/damage"},
+        "damage_ignore": {"$ref": "#/$defs/path"}
+      }
+    },
+    "prediction": {
+      "type": "object", "required": ["id"], "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "isolation": {"$ref": "#/$defs/path"},
+        "reconstruction": {"$ref": "#/$defs/path"},
+        "damage": {"$ref": "#/$defs/damage"},
+        "failures": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "isolation": {"type": "string", "minLength": 1},
+            "reconstruction": {"type": "string", "minLength": 1},
+            "damage": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    }
+  }
+}

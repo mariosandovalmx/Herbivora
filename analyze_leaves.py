@@ -15,12 +15,15 @@ ROI Modes (--roi-mode):
 
 Usage:
     python analyze_leaves.py --segmentation-dir output_segmentation_test --roi-mode filled
+    python analyze_leaves.py --segmentation-dir output_segmentation_test --roi-mode mask \
+        --damage-schema damage-v2 --unet-path annotated_damage.pth
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import math
 import os
 import re
 import sys
@@ -42,6 +45,18 @@ from PIL import Image
 from scipy import ndimage
 from torchvision.transforms import functional as TF
 
+from damage_classes import (
+    DAMAGE_ENCODER,
+    DAMAGE_SCHEMA,
+    DAMAGE_SCHEMAS,
+    LABELS,
+    LEGACY_SCHEMA,
+    clip_class_mask,
+    damage_export_fields,
+    damage_export_values,
+    primary_class_ids,
+    validate_checkpoint,
+)
 from model import build_model
 from image_io import VALID_IMAGE_EXTENSIONS, load_rgb  # noqa: E402
 
@@ -193,20 +208,38 @@ def load_unet(unet_path: str):
         )
     model = build_model(encoder_name=ENCODER, num_classes=NUM_CLASSES, pretrained=False)
     state = torch.load(str(path), map_location=DEVICE)
+    if isinstance(state, dict) and state.get("damage_schema") == DAMAGE_SCHEMA:
+        raise ValueError(f"This checkpoint requires --damage-schema {DAMAGE_SCHEMA}.")
     if isinstance(state, dict) and "model_state" in state:
         state = state["model_state"]
     model.load_state_dict(state)
     return model.to(DEVICE).eval()
 
 
-def predict_unet(unet, orig_rgb: np.ndarray, unet_size: int) -> np.ndarray:
-    w0, h0 = orig_rgb.shape[1], orig_rgb.shape[0]
+def load_versioned_unet(unet_path: str):
+    path = Path(unet_path)
+    if not path.is_file():
+        raise FileNotFoundError(f"{DAMAGE_SCHEMA} checkpoint not found: {path.resolve()}")
+    checkpoint = torch.load(str(path), map_location="cpu", weights_only=True)
+    input_size = validate_checkpoint(checkpoint)
+    model = build_model(encoder_name=DAMAGE_ENCODER, num_classes=len(LABELS), pretrained=False)
+    model.load_state_dict(checkpoint["model_state"])
+    return model.to(DEVICE).eval(), input_size
+
+
+def preprocess_unet_rgb(orig_rgb: np.ndarray, unet_size: int) -> torch.Tensor:
+    """Same RGB preprocessing for training and analysis; no batch dimension."""
     resized = Image.fromarray(orig_rgb).resize((unet_size, unet_size), Image.BILINEAR)
-    tensor = TF.normalize(
+    return TF.normalize(
         TF.to_tensor(resized),
         [0.485, 0.456, 0.406],
         [0.229, 0.224, 0.225],
-    ).unsqueeze(0).to(DEVICE)
+    )
+
+
+def predict_unet(unet, orig_rgb: np.ndarray, unet_size: int) -> np.ndarray:
+    w0, h0 = orig_rgb.shape[1], orig_rgb.shape[0]
+    tensor = preprocess_unet_rgb(orig_rgb, unet_size).unsqueeze(0).to(DEVICE)
     with torch.no_grad():
         pred = unet(tensor).argmax(dim=1).squeeze(0).cpu().numpy().astype(np.uint8)
     return np.array(Image.fromarray(pred).resize((w0, h0), Image.NEAREST))
@@ -534,6 +567,145 @@ def internal_holes_mask(tissue_mask: np.ndarray, leaf_roi: np.ndarray) -> np.nda
     """White holes surrounded by tissue (not open bites on the outer edge)."""
     filled = fill_roi_holes(tissue_mask)
     return filled & ~tissue_mask & leaf_roi
+
+
+# Class names match validation/README.md so masks and CSV columns can be
+# referenced directly as benchmark damage classes.
+MARGINAL_LOSS = "marginal_loss"
+INTERNAL_LOSS = "internal_loss"
+LOSS_CLASS_NAMES = (MARGINAL_LOSS, INTERNAL_LOSS)
+# Near-white background inside the reconstructed contour is not lamina.
+VISIBLE_TISSUE_WHITE_MIN = 245
+MARGINAL_LOSS_RGB = (230, 126, 34)
+INTERNAL_LOSS_RGB = (41, 128, 185)
+OTHER_DAMAGE_RGB = (220, 50, 50)
+LEGACY_RESULT_FIELDS = [
+    "image_name",
+    "leaf_area_px",
+    "leaf_area_cm2",
+    "damage_px",
+    "damage_pct",
+    "damage_cm2",
+    "marginal_loss_px",
+    "marginal_loss_pct",
+    "marginal_loss_cm2",
+    "internal_loss_px",
+    "internal_loss_pct",
+    "internal_loss_cm2",
+]
+
+
+def reconstructed_contour_border(reconstructed: np.ndarray) -> np.ndarray:
+    """One-pixel rim of the reconstructed intact contour, including the image edge."""
+    roi = np.asarray(reconstructed, dtype=bool)
+    if not roi.any():
+        return np.zeros(roi.shape, dtype=bool)
+    eroded = ndimage.binary_erosion(
+        roi, structure=np.ones((3, 3), dtype=bool), border_value=0,
+    )
+    return roi & ~eroded
+
+
+def visible_tissue_mask(
+    orig_rgb: np.ndarray | None,
+    reconstructed: np.ndarray,
+    tissue_mask: np.ndarray | None = None,
+    *,
+    white_min: int = VISIBLE_TISSUE_WHITE_MIN,
+) -> np.ndarray:
+    """Lamina still visible inside the reconstructed contour.
+
+    Pixels outside ``tissue_mask``, and pixels whose channels are all at or
+    above ``white_min``, are background showing through a hole or a
+    reconstructed margin, not tissue.
+    """
+    roi = np.asarray(reconstructed, dtype=bool)
+    visible = roi.copy()
+    if tissue_mask is not None and np.asarray(tissue_mask).shape == roi.shape:
+        visible &= np.asarray(tissue_mask, dtype=bool)
+    if orig_rgb is not None and np.asarray(orig_rgb).shape[:2] == roi.shape:
+        white = np.min(np.asarray(orig_rgb)[:, :, :3], axis=2) >= int(white_min)
+        visible &= ~white
+    return visible
+
+
+def split_final_damage_mask(
+    damage_mask: np.ndarray,
+    reconstructed: np.ndarray,
+    visible_tissue: np.ndarray,
+) -> dict[str, np.ndarray]:
+    """Split the final damage mask into benchmark loss classes.
+
+    ``marginal_loss`` is every connected component of the damage mask that
+    touches the reconstructed contour, including a component that reaches
+    that rim through missing lamina. ``internal_loss`` is the remaining
+    damage that fills a hole closed by visible tissue. The two masks do not
+    overlap. Damage that is neither a margin component nor a closed hole
+    stays in the total only.
+    """
+    damage = np.asarray(damage_mask, dtype=bool)
+    reconstructed = np.asarray(reconstructed, dtype=bool)
+    if damage.shape != reconstructed.shape or visible_tissue.shape != reconstructed.shape:
+        raise ValueError("Damage, reconstructed contour, and visible tissue must share a shape.")
+    visible = np.asarray(visible_tissue, dtype=bool) & reconstructed
+    border = reconstructed_contour_border(reconstructed)
+    empty = np.zeros(damage.shape, dtype=bool)
+
+    opening = reconstructed & ~visible
+    opening_to_edge = empty
+    if opening.any() and border.any():
+        _n, opening_labels = cv2.connectedComponents(
+            (opening | border).astype(np.uint8), connectivity=8,
+        )
+        edge_ids = np.unique(opening_labels[border])
+        edge_ids = edge_ids[edge_ids > 0]
+        if edge_ids.size:
+            opening_to_edge = np.isin(opening_labels, edge_ids) & opening
+
+    border_touch = border
+    if border.any():
+        border_touch = cv2.dilate(
+            border.astype(np.uint8), np.ones((3, 3), np.uint8), iterations=1,
+        ) > 0
+
+    marginal = empty.copy()
+    if damage.any():
+        _n, labels = cv2.connectedComponents(damage.astype(np.uint8), connectivity=8)
+        touch = damage & (border_touch | ~reconstructed | opening_to_edge)
+        if touch.any():
+            component_ids = np.unique(labels[touch])
+            component_ids = component_ids[component_ids > 0]
+            if component_ids.size:
+                marginal = np.isin(labels, component_ids)
+
+    holes = fill_roi_holes(visible) & ~visible & reconstructed
+    internal = damage & holes & ~marginal
+    return {MARGINAL_LOSS: marginal, INTERNAL_LOSS: internal}
+
+
+def loss_area_fields(
+    masks: dict[str, np.ndarray],
+    leaf_area_px: int,
+    scale_cm2_per_px: float | None,
+) -> dict[str, int | float | str]:
+    """Area of each loss class in px, % and cm² over the intact reconstructed area."""
+    area = int(leaf_area_px)
+    scale = scale_cm2_per_px if scale_cm2_per_px is not None and scale_cm2_per_px > 0 else None
+    values: dict[str, int | float | str] = {}
+    for name in LOSS_CLASS_NAMES:
+        px = int(np.asarray(masks[name]).astype(bool).sum())
+        values[f"{name}_px"] = px
+        values[f"{name}_pct"] = round_damage_pct((px / area * 100.0) if area > 0 else 0.0)
+        values[f"{name}_cm2"] = round(px * scale, 4) if scale is not None else ""
+    return values
+
+
+def save_loss_class_masks(out_dir: str, stem: str, masks: dict[str, np.ndarray]) -> None:
+    """Write one 0/255 mask per loss class, including a verified-empty mask."""
+    for name in LOSS_CLASS_NAMES:
+        Image.fromarray(np.asarray(masks[name], dtype=bool).astype(np.uint8) * 255).save(
+            Path(out_dir) / f"{stem}_{name}.png"
+        )
 
 
 def _foliage_mask_rgb(orig_rgb: np.ndarray) -> np.ndarray:
@@ -1368,15 +1540,29 @@ def compose_damage_rgb(
     leaf_roi: np.ndarray,
     *,
     overlay_alpha: float = DEFAULT_DAMAGE_OVERLAY_ALPHA,
+    tissue_mask: np.ndarray | None = None,
 ) -> np.ndarray:
-    """RGB preview: leaf on white background; damage shown as semi-transparent red."""
+    """RGB preview. Margin loss is orange, internal holes are blue, other damage is red."""
     roi_vis = orig_rgb.copy().astype(np.float32)
     damage = damage_mask.astype(bool)
-    roi_vis[~leaf_roi] = 255.0
+    reconstructed = leaf_roi.astype(bool)
+    roi_vis[~reconstructed] = 255.0
     if np.any(damage):
         alpha = float(np.clip(overlay_alpha, 0.05, 1.0))
-        red = np.array([220.0, 50.0, 50.0], dtype=np.float32)
-        roi_vis[damage] = (1.0 - alpha) * roi_vis[damage] + alpha * red
+        parts = split_final_damage_mask(
+            damage,
+            reconstructed,
+            visible_tissue_mask(orig_rgb, reconstructed, tissue_mask),
+        )
+        other = damage & ~parts[MARGINAL_LOSS] & ~parts[INTERNAL_LOSS]
+        for mask, color in (
+            (other, OTHER_DAMAGE_RGB),
+            (parts[MARGINAL_LOSS], MARGINAL_LOSS_RGB),
+            (parts[INTERNAL_LOSS], INTERNAL_LOSS_RGB),
+        ):
+            if np.any(mask):
+                tone = np.array(color, dtype=np.float32)
+                roi_vis[mask] = (1.0 - alpha) * roi_vis[mask] + alpha * tone
     return np.clip(roi_vis, 0, 255).astype(np.uint8)
 
 
@@ -1489,13 +1675,27 @@ def save_damage_preview_pil(
     damage_px: int,
     out_path: str,
     scale_cm2_per_px: float | None = None,
+    tissue_mask: np.ndarray | None = None,
 ) -> None:
     """Lightweight analyzed JPG for GUI edits (no matplotlib)."""
-    roi_vis = compose_damage_rgb(orig_rgb, damage_mask, leaf_roi)
+    roi_vis = compose_damage_rgb(
+        orig_rgb, damage_mask, leaf_roi, tissue_mask=tissue_mask,
+    )
     img = Image.fromarray(roi_vis)
+    loss = loss_area_fields(
+        split_final_damage_mask(
+            damage_mask, leaf_roi, visible_tissue_mask(orig_rgb, leaf_roi, tissue_mask),
+        ),
+        int(np.asarray(leaf_roi).astype(bool).sum()),
+        scale_cm2_per_px,
+    )
     title = damage_title(image_name, damage_pct, damage_px, scale_cm2_per_px)
+    title += (
+        f"\nmarginal_loss {format_damage_pct(loss['marginal_loss_pct'])}% (orange)"
+        f"   internal_loss {format_damage_pct(loss['internal_loss_pct'])}% (blue)"
+    )
     # Reserve space for title text above the image
-    title_h = 36 if "\n" in title else 22
+    title_h = 8 + 14 * title.count("\n") + 16
     canvas = Image.new("RGB", (img.width, img.height + title_h), (255, 255, 255))
     from PIL import ImageDraw, ImageFont
 
@@ -1555,6 +1755,7 @@ def save_visualization(
         damage_px,
         out_path,
         scale_cm2_per_px=scale_cm2_per_px,
+        tissue_mask=metrics.get("tissue_mask"),
     )
 
 
@@ -1589,13 +1790,19 @@ def save_damage_sidecars(
     image_name: str,
     metrics: dict,
     scale_cm2_per_px: float | None,
+    model_damage_classes: dict | None = None,
+    loss_px: dict | None = None,
 ) -> None:
     """Persist editable damage mask + ROI + metadata for the GUI editor."""
     dmg_path = os.path.join(out_dir, f"{out_stem}_damage_mask.png")
     roi_path = os.path.join(out_dir, f"{out_stem}_leaf_roi.png")
     meta_path = os.path.join(out_dir, f"{out_stem}_meta.json")
-    cv2.imwrite(dmg_path, (damage_mask.astype(np.uint8) * 255))
-    cv2.imwrite(roi_path, (leaf_roi.astype(np.uint8) * 255))
+    if model_damage_classes is not None:
+        Image.fromarray(damage_mask.astype(np.uint8) * 255).save(dmg_path)
+        Image.fromarray(leaf_roi.astype(np.uint8) * 255).save(roi_path)
+    else:
+        cv2.imwrite(dmg_path, (damage_mask.astype(np.uint8) * 255))
+        cv2.imwrite(roi_path, (leaf_roi.astype(np.uint8) * 255))
     meta = {
         "image_name": image_name,
         "leaf_area_px": int(metrics["leaf_area_px"]),
@@ -1603,7 +1810,78 @@ def save_damage_sidecars(
         "damage_pct": round_damage_pct(metrics["damage_pct"]),
         "scale_cm2_per_px": scale_cm2_per_px,
     }
+    if loss_px is not None:
+        meta["marginal_loss_px"] = int(loss_px.get(MARGINAL_LOSS, 0))
+        meta["internal_loss_px"] = int(loss_px.get(INTERNAL_LOSS, 0))
+    if model_damage_classes is not None:
+        meta["model_damage_classes"] = model_damage_classes
     Path(meta_path).write_text(_json_mod.dumps(meta, indent=2), encoding="utf-8")
+
+
+def _process_versioned_damage(
+    *,
+    image_name: str,
+    orig_rgb: np.ndarray,
+    contour_mask: np.ndarray,
+    unet,
+    unet_size: int,
+    out_dir: str,
+    roi_mode: str,
+    scale_cm2_per_px: float | None,
+    include_mines: bool,
+    include_necrosis: bool = False,
+    include_tears: bool = False,
+    natural_openings: np.ndarray | None = None,
+) -> list[dict]:
+    # In mask mode preserve the supplied contour, including any exclusions.
+    # Model predictions never leak beyond the effective measurement ROI.
+    leaf_roi = contour_mask if roi_mode == "mask" else expand_roi(contour_mask, mode=roi_mode)
+    if natural_openings is not None:
+        leaf_roi = leaf_roi & ~natural_openings
+    area = int(leaf_roi.sum())
+    if not area:
+        print("  WARNING: Empty leaf mask, skipping.")
+        return []
+    if scale_cm2_per_px is not None and (not math.isfinite(scale_cm2_per_px) or scale_cm2_per_px <= 0):
+        scale_cm2_per_px = None
+
+    input_rgb = orig_rgb.copy()
+    input_rgb[~leaf_roi] = 255
+    class_mask = clip_class_mask(predict_unet(unet, input_rgb, unet_size), leaf_roi)
+    model_values = damage_export_values(
+        class_mask, include_mines=include_mines, scale_cm2_per_px=scale_cm2_per_px,
+        include_necrosis=include_necrosis, include_tears=include_tears,
+    )
+    primary_mask = np.isin(class_mask, primary_class_ids(
+        include_mines, include_necrosis=include_necrosis, include_tears=include_tears,
+    ))
+    metrics = {
+        "leaf_area_px": area,
+        "damage_px": model_values["model_primary_damage_px"],
+        "damage_pct": model_values["model_primary_damage_pct"],
+    }
+
+    out_stem = Path(image_name).stem
+    classes_file = f"{out_stem}_damage_classes_v2.png"
+    Image.fromarray(class_mask).save(Path(out_dir) / classes_file)
+    out_path = os.path.join(out_dir, f"{out_stem}_analyzed.jpg")
+    save_damage_preview_pil(
+        orig_rgb, primary_mask, leaf_roi, image_name, metrics["damage_pct"], metrics["damage_px"],
+        out_path, scale_cm2_per_px=scale_cm2_per_px,
+    )
+    save_damage_sidecars(
+        out_dir, out_stem, primary_mask, leaf_roi, image_name, metrics, scale_cm2_per_px,
+        model_damage_classes={**model_values, "class_mask": classes_file, "roi_mode": roi_mode},
+    )
+    print(f"  Primary ({model_values['model_primary_included_classes']}): {format_damage_pct(metrics['damage_pct'])}%")
+    print(f"  => Saved: {out_path}")
+    return [{
+        "image_name": image_name,
+        **metrics,
+        "leaf_area_cm2": round(area * scale_cm2_per_px, 4) if scale_cm2_per_px is not None else "",
+        "damage_cm2": model_values["model_primary_damage_cm2"],
+        **model_values,
+    }]
 
 
 def process_leaf_pair(
@@ -1626,6 +1904,11 @@ def process_leaf_pair(
     edge_artifact_filter: bool = DEFAULT_EDGE_ARTIFACT_FILTER,
     edge_min_area: int | None = None,
     edge_min_inward_px: float = DEFAULT_EDGE_MIN_INWARD_PX,
+    damage_schema: str = LEGACY_SCHEMA,
+    include_mines: bool = False,
+    natural_openings_path: Path | None = None,
+    include_necrosis: bool = False,
+    include_tears: bool = False,
 ) -> list[dict]:
     image_name = os.path.basename(img_path)
     print(f"\n[{image_name}]")
@@ -1642,11 +1925,33 @@ def process_leaf_pair(
 
     orig_rgb = load_rgb(img_path)
     orig_h, orig_w = orig_rgb.shape[:2]
+    natural_openings = None
+    if natural_openings_path is not None:
+        with Image.open(natural_openings_path) as image:
+            natural_openings = np.asarray(image.convert("L")) > 127
+        if natural_openings.shape != (orig_h, orig_w):
+            raise ValueError(f"{natural_openings_path} does not match the leaf crop grid.")
 
     # NOTE: scale_cm2_per_px from scale_reference.json is already expressed in
     # white_bg-pixel space (gui/pipeline.py's run_scale_detection() applies the
     # BiRefNet crop/letterbox scale_factor before writing it out). No further
     # resolution correction is needed here.
+
+    if damage_schema == DAMAGE_SCHEMA:
+        try:
+            with Image.open(mask_path) as mask:
+                leaf_mask_raw = np.array(mask.convert("L"))
+        except OSError as exc:
+            raise ValueError(f"Could not read the {DAMAGE_SCHEMA} contour mask {mask_path!r}.") from exc
+        if leaf_mask_raw.shape != (orig_h, orig_w):
+            raise ValueError(f"{DAMAGE_SCHEMA} contour mask {mask_path!r} must match the leaf image dimensions.")
+        return _process_versioned_damage(
+            image_name=image_name, orig_rgb=orig_rgb, contour_mask=leaf_mask_raw > 127, unet=unet,
+            unet_size=unet_size, out_dir=out_dir, roi_mode=roi_mode,
+            scale_cm2_per_px=scale_cm2_per_px, include_mines=include_mines,
+            natural_openings=natural_openings,
+            include_necrosis=include_necrosis, include_tears=include_tears,
+        )
 
     leaf_mask_raw = cv2.imread(mask_path, cv2.IMREAD_GRAYSCALE)
     if leaf_mask_raw is None:
@@ -1659,6 +1964,8 @@ def process_leaf_pair(
     tissue_full = leaf_mask_raw > 127
     tissue_full, mask_refined = refine_leaf_roi_from_image(tissue_full, orig_rgb)
     tissue_full, halo_trim_px = trim_contour_halo_from_tissue(tissue_full, orig_rgb)
+    if natural_openings is not None:
+        tissue_full &= ~natural_openings
     if halo_trim_px:
         print(
             f"  Contour halo trim: removed {halo_trim_px:,} px "
@@ -1684,6 +1991,8 @@ def process_leaf_pair(
         unet_input_mask = convex_hull_mask(tissue_full)
     else:
         unet_input_mask = fill_roi_holes(tissue_full)
+    if natural_openings is not None:
+        unet_input_mask &= ~natural_openings
     unet_input_rgb[~unet_input_mask] = 255
 
     if draw_hull_line:
@@ -1727,6 +2036,9 @@ def process_leaf_pair(
     for frag_i, tissue_mask in enumerate(fragments, start=1):
         raw_mask = fill_roi_holes(tissue_mask.copy())
         leaf_roi = expand_roi(tissue_mask, mode=roi_mode, orig_rgb=orig_rgb)
+        if natural_openings is not None:
+            raw_mask &= ~natural_openings
+            leaf_roi &= ~natural_openings
         pred_clip = cleanup_predictions_outside_leaf(pred_mask, leaf_roi)
         metrics = compute_leaf_damage_metrics(
             pred_clip,
@@ -1797,6 +2109,9 @@ def process_leaf_pair(
                 "damage_px": metrics["damage_px"],
                 "damage_pct": round_damage_pct(metrics["damage_pct"]),
                 "damage_cm2": round(metrics["damage_px"] * scale_cm2_per_px, 4) if scale_cm2_per_px else "",
+                "scale_cm2_per_px": scale_cm2_per_px if scale_cm2_per_px else "",
+                "marginal_loss_px": 0,
+                "internal_loss_px": 0,
             }
         )
 
@@ -1852,6 +2167,21 @@ def process_leaf_pair(
         scale_cm2_per_px=scale_cm2_per_px,
         damage_mask=editable_damage,
     )
+    loss_masks = split_final_damage_mask(
+        editable_damage,
+        combined_roi,
+        visible_tissue_mask(orig_rgb, combined_roi, combined_tissue),
+    )
+    # The image-level masks are stored on the first fragment row so the CSV
+    # sum stays equal to the final mask. Later fragments contribute 0.
+    for index, row in enumerate(rows):
+        for name, mask in loss_masks.items():
+            row[f"{name}_px"] = int(mask.sum()) if index == 0 else 0
+    save_loss_class_masks(out_dir, out_stem, loss_masks)
+    print(
+        f"  marginal_loss {int(loss_masks[MARGINAL_LOSS].sum()):,} px  |  "
+        f"internal_loss {int(loss_masks[INTERNAL_LOSS].sum()):,} px"
+    )
     save_damage_sidecars(
         out_dir,
         out_stem,
@@ -1860,7 +2190,9 @@ def process_leaf_pair(
         image_name,
         viz_metrics,
         scale_cm2_per_px,
+        loss_px={name: int(mask.sum()) for name, mask in loss_masks.items()},
     )
+    Path(out_dir, f"{out_stem}_damage_classes_v2.png").unlink(missing_ok=True)
     print(f"  => Saved: {out_path}")
 
     return rows
@@ -1890,10 +2222,19 @@ def run(
     edge_artifact_filter: bool = DEFAULT_EDGE_ARTIFACT_FILTER,
     edge_min_area: int | None = None,
     edge_min_inward_px: float = DEFAULT_EDGE_MIN_INWARD_PX,
+    damage_schema: str = LEGACY_SCHEMA,
+    include_mines: bool = False,
+    natural_openings_dir: Path | None = None,
+    include_necrosis: bool = False,
+    include_tears: bool = False,
 ) -> None:
     if roi_mode not in VALID_ROI_MODES:
         raise ValueError(f"roi_mode must be one of {VALID_ROI_MODES}, received {roi_mode!r}")
-
+    if damage_schema not in DAMAGE_SCHEMAS:
+        raise ValueError(f"Unknown damage schema: {damage_schema!r}")
+    versioned = damage_schema == DAMAGE_SCHEMA
+    if not versioned and (include_mines or include_necrosis or include_tears):
+        raise ValueError(f"Damage inclusion flags require --damage-schema {DAMAGE_SCHEMA}.")
     os.makedirs(out_dir, exist_ok=True)
     csv_path = os.path.join(out_dir, "results.csv")
 
@@ -1901,8 +2242,100 @@ def run(
     print("  U-Net Analysis - individual leaves")
     print(f"  Segmentation input : {segmentation_dir}")
     print(f"  Output             : {out_dir}/")
-    print(f"  Device             : {DEVICE}  |  Model: {unet_path}  |  UNet: {unet_size}")
+    size_description = "from checkpoint" if versioned else str(unet_size)
+    print(f"  Device             : {DEVICE}  |  Model: {unet_path}  |  UNet: {size_description}")
     print(f"  ROI mode           : {roi_mode}")
+    if versioned:
+        print(f"  Damage schema      : {damage_schema} (legacy damage heuristics disabled)")
+        primary = primary_class_ids(include_mines, include_necrosis=include_necrosis, include_tears=include_tears)
+        print(f"  Primary class IDs  : {primary}")
+    else:
+        _describe_legacy_damage(
+            roi_mode, fill_marginal, edge_artifact_filter, white_hole_adaptive,
+            white_hole_brightness, white_hole_min_area, white_hole_edge_band,
+            superficial_damage, superficial_min_area,
+        )
+    print(f"  Scale reference    : {scale_file if scale_file else 'None (% only)'}")
+    print("=" * 65)
+
+    scale_data: dict | None = None
+    if scale_file and Path(scale_file).is_file():
+        scale_data = load_scale_json(Path(scale_file))
+        print(f"  Scale data loaded: {len(scale_data)} entries")
+    elif scale_file:
+        print(f"  WARNING: scale file not found: {scale_file} - reporting % only")
+
+    pairs = collect_leaf_pairs(segmentation_dir)
+    if not pairs:
+        print(
+            "ERROR: No image-mask pairs found in white_bg/ and masks/.\n"
+            "First run: python whitebg_masks.py --input <folder>"
+        )
+        return
+
+    print(f"\nLeaves found: {len(pairs)}")
+    if versioned:
+        unet, unet_size = load_versioned_unet(unet_path)
+        print(f"  Checkpoint input size: {unet_size}")
+    else:
+        unet = load_unet(unet_path)
+    print("  U-Net loaded.\n")
+
+    all_rows = []
+    for p in pairs:
+        openings_path = None
+        if natural_openings_dir is not None:
+            candidate = natural_openings_dir / f"{Path(p['img_path']).stem}_exclude.png"
+            if candidate.is_file():
+                openings_path = candidate
+        rows = process_leaf_pair(
+            p["img_path"],
+            p["mask_path"],
+            unet,
+            unet_size,
+            out_dir,
+            roi_mode=roi_mode,
+            fill_marginal=fill_marginal,
+            draw_hull_line=draw_hull_line,
+            scale_data=scale_data,
+            scale_area_cm2=scale_area_cm2,
+            white_hole_brightness=white_hole_brightness,
+            white_hole_min_area=white_hole_min_area,
+            white_hole_edge_band=white_hole_edge_band,
+            white_hole_adaptive=white_hole_adaptive,
+            superficial_damage=superficial_damage,
+            superficial_min_area=superficial_min_area,
+            edge_artifact_filter=edge_artifact_filter,
+            edge_min_area=edge_min_area,
+            edge_min_inward_px=edge_min_inward_px,
+            damage_schema=damage_schema,
+            include_mines=include_mines,
+            natural_openings_path=openings_path,
+            include_necrosis=include_necrosis,
+            include_tears=include_tears,
+        )
+        all_rows.extend(rows)
+
+    if not all_rows:
+        print("\nNo results generated.")
+        return
+
+    if versioned:
+        all_rows.sort(key=lambda r: _image_sort_key(r["image_name"], extract_photo_number(r["image_name"])))
+        csv_fields = ["image_name", "leaf_area_px", "damage_px", "damage_pct", "leaf_area_cm2", "damage_cm2"]
+        csv_fields.extend(damage_export_fields(include_cm2=True))
+        _write_results_csv(csv_path, csv_fields, all_rows)
+        print(f"\nDone. Results saved in: {out_dir}/")
+        return
+    _write_legacy_results(csv_path, all_rows)
+    print(f"\nDone. Results saved in: {out_dir}/")
+
+
+def _describe_legacy_damage(
+    roi_mode, fill_marginal, edge_artifact_filter, white_hole_adaptive,
+    white_hole_brightness, white_hole_min_area, white_hole_edge_band,
+    superficial_damage, superficial_min_area,
+) -> None:
     if roi_mode == "filled":
         marg_desc = (
             "internal holes as damage"
@@ -1928,108 +2361,69 @@ def run(
         f"{f'  min_area={superficial_min_area}' if superficial_damage else ''}"
     )
     print(f"  Fragments             : one ROI per connected component")
-    print(f"  Scale reference    : {scale_file if scale_file else 'None (% only)'}")
-    print("=" * 65)
 
-    # Load scale reference JSON if provided
-    scale_data: dict | None = None
-    if scale_file and Path(scale_file).is_file():
-        scale_data = load_scale_json(Path(scale_file))
-        print(f"  Scale data loaded: {len(scale_data)} entries")
-    elif scale_file:
-        print(f"  WARNING: scale file not found: {scale_file} - reporting % only")
 
-    pairs = collect_leaf_pairs(segmentation_dir)
-    if not pairs:
-        print(
-            "ERROR: No image-mask pairs found in white_bg/ and masks/.\n"
-            "First run: python whitebg_masks.py --input <folder>"
-        )
-        return
+def _loss_columns(px: int, area_px: int, scale: float | None) -> dict:
+    """px, % and cm² of one area. Percent and cm² share the intact-area denominator."""
+    pct = round_damage_pct(px / area_px * 100.0) if area_px > 0 else 0.0
+    cm2 = round(px * scale, 4) if scale is not None else ""
+    return {"px": px, "pct": pct, "cm2": cm2}
 
-    print(f"\nLeaves found: {len(pairs)}")
-    unet = load_unet(unet_path)
-    print("  U-Net loaded.\n")
 
-    all_rows = []
-    for p in pairs:
-        rows = process_leaf_pair(
-            p["img_path"],
-            p["mask_path"],
-            unet,
-            unet_size,
-            out_dir,
-            roi_mode=roi_mode,
-            fill_marginal=fill_marginal,
-            draw_hull_line=draw_hull_line,
-            scale_data=scale_data,
-            scale_area_cm2=scale_area_cm2,
-            white_hole_brightness=white_hole_brightness,
-            white_hole_min_area=white_hole_min_area,
-            white_hole_edge_band=white_hole_edge_band,
-            white_hole_adaptive=white_hole_adaptive,
-            superficial_damage=superficial_damage,
-            superficial_min_area=superficial_min_area,
-            edge_artifact_filter=edge_artifact_filter,
-            edge_min_area=edge_min_area,
-            edge_min_inward_px=edge_min_inward_px,
-        )
-        all_rows.extend(rows)
-
-    if not all_rows:
-        print("\nNo results generated.")
-        return
-
+def _write_legacy_results(csv_path: str, all_rows: list[dict]) -> None:
     by_image = defaultdict(lambda: {
         "total_damage_px": 0, "total_area_px": 0,
-        "total_damage_cm2": 0.0, "total_area_cm2": 0.0, "has_cm2": False,
+        "marginal_loss_px": 0, "internal_loss_px": 0,
+        "scale": None,
     })
     for row in all_rows:
         totals = by_image[row["image_name"]]
-        totals["total_damage_px"] += row["damage_px"]
-        totals["total_area_px"] += row["leaf_area_px"]
-        if row["leaf_area_cm2"] != "" and row["damage_cm2"] != "":
-            totals["total_damage_cm2"] += row["damage_cm2"]
-            totals["total_area_cm2"] += row["leaf_area_cm2"]
-            totals["has_cm2"] = True
-
-    # Whether the cm² case applies (GUI selected cm² mode and scale was resolved)
-    has_cm2 = any(t["has_cm2"] for t in by_image.values())
-    leaf_area_col = "leaf_area_cm2" if has_cm2 else "leaf_area_px"
-    damage_col = "damage_cm2" if has_cm2 else "damage_pct"
+        totals["total_damage_px"] += int(row["damage_px"])
+        totals["total_area_px"] += int(row["leaf_area_px"])
+        totals["marginal_loss_px"] += int(row.get("marginal_loss_px") or 0)
+        totals["internal_loss_px"] += int(row.get("internal_loss_px") or 0)
+        if row.get("scale_cm2_per_px") not in ("", None):
+            totals["scale"] = float(row["scale_cm2_per_px"])
 
     summary_rows = []
     for key, totals in by_image.items():
         area_px = totals["total_area_px"]
-        damage_pct = round_damage_pct(totals["total_damage_px"] / area_px * 100) if area_px > 0 else 0.0
-        if totals["has_cm2"]:
-            leaf_area_value = round(totals["total_area_cm2"], 4)
-            damage_value = round(totals["total_damage_cm2"], 4)
-        else:
-            leaf_area_value = totals["total_area_px"]
-            damage_value = damage_pct
+        scale = totals["scale"]
+        damage = _loss_columns(totals["total_damage_px"], area_px, scale)
+        marginal = _loss_columns(totals["marginal_loss_px"], area_px, scale)
+        internal = _loss_columns(totals["internal_loss_px"], area_px, scale)
+        leaf_cm2 = round(area_px * scale, 4) if scale is not None else ""
         summary_rows.append({
             "photo_number": extract_photo_number(key),
             "image_name": key,
-            leaf_area_col: leaf_area_value,
-            damage_col: damage_value,
+            "leaf_area_px": area_px,
+            "leaf_area_cm2": leaf_cm2,
+            "damage_px": damage["px"],
+            "damage_pct": damage["pct"],
+            "damage_cm2": damage["cm2"],
+            "marginal_loss_px": marginal["px"],
+            "marginal_loss_pct": marginal["pct"],
+            "marginal_loss_cm2": marginal["cm2"],
+            "internal_loss_px": internal["px"],
+            "internal_loss_pct": internal["pct"],
+            "internal_loss_cm2": internal["cm2"],
         })
-    summary_rows.sort(
-        key=lambda r: (
-            r["photo_number"] if r["photo_number"] is not None else float("inf"),
-            r["image_name"],
-        )
-    )
+    summary_rows.sort(key=lambda r: _image_sort_key(r["image_name"], r["photo_number"]))
+    _write_results_csv(csv_path, LEGACY_RESULT_FIELDS, summary_rows)
 
-    csv_fields = ["image_name", leaf_area_col, damage_col]
+
+def _image_sort_key(image_name: str, photo_number: int | None) -> tuple:
+    return (photo_number if photo_number is not None else float("inf"), image_name)
+
+
+def _write_results_csv(csv_path: str, csv_fields: list[str], rows: list[dict]) -> None:
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=csv_fields)
         writer.writeheader()
-        writer.writerows({k: row[k] for k in csv_fields} for row in summary_rows)
+        writer.writerows({k: row[k] for k in csv_fields} for row in rows)
 
     print(f"\nCSV output  : {csv_path}")
-    print(f"Total images: {len(summary_rows)}")
-    print(f"\nDone. Results saved in: {out_dir}/")
+    print(f"Total images: {len(rows)}")
 
 
 def main() -> None:
@@ -2048,21 +2442,36 @@ def main() -> None:
     )
     parser.add_argument(
         "--unet-path",
-        default=UNET_PATH,
-        help=f"U-Net checkpoint (default: {UNET_PATH})",
+        help=f"U-Net checkpoint (legacy default: {UNET_PATH}; required for damage-v2).",
     )
     parser.add_argument(
         "--unet-size",
         type=int,
         default=UNET_SIZE,
-        help=f"U-Net input resolution (default: {UNET_SIZE})",
+        help=f"Legacy U-Net input resolution (default: {UNET_SIZE}); damage-v2 uses the checkpoint size.",
     )
+    parser.add_argument(
+        "--damage-schema",
+        choices=DAMAGE_SCHEMAS,
+        default=LEGACY_SCHEMA,
+        help="damage-v2 requires a trained, versioned checkpoint and exports all seven classes.",
+    )
+    parser.add_argument(
+        "--include-mines",
+        action="store_true",
+        help="damage-v2 only: add diagnostic mines to the combined damage measurement.",
+    )
+    parser.add_argument("--include-necrosis", action="store_true",
+                        help="damage-v2 only: add necrosis to all-cause damage, not herbivory.")
+    parser.add_argument("--include-tears", action="store_true",
+                        help="damage-v2 only: add tears to all-cause damage, not herbivory.")
     parser.add_argument(
         "--roi-mode",
         default=DEFAULT_ROI_MODE,
         choices=VALID_ROI_MODES,
         help=(
-            "ROI Mode: 'filled' (default, ImageJ-friendly), 'mask', 'closed', 'hull', 'lama'."
+            "ROI Mode: 'filled' (default, ImageJ-friendly), 'mask', 'closed', 'hull', 'lama'. "
+            "With damage-v2, 'mask' preserves the supplied contour pixels exactly."
         ),
     )
     parser.add_argument(
@@ -2155,11 +2564,19 @@ def main() -> None:
             f"(default: {DEFAULT_EDGE_MIN_INWARD_PX})."
         ),
     )
+    parser.add_argument("--natural-openings-dir", type=Path,
+                        help="Folder of <crop_stem>_exclude.png masks; excluded from area and damage.")
     args = parser.parse_args()
+    if args.natural_openings_dir is not None and not args.natural_openings_dir.is_dir():
+        parser.error("--natural-openings-dir must be a directory.")
+    if (args.include_mines or args.include_necrosis or args.include_tears) and args.damage_schema != DAMAGE_SCHEMA:
+        parser.error(f"Damage inclusion flags require --damage-schema {DAMAGE_SCHEMA}.")
+    if args.damage_schema == DAMAGE_SCHEMA and not args.unet_path:
+        parser.error(f"--damage-schema {DAMAGE_SCHEMA} requires --unet-path with a trained checkpoint.")
     run(
         segmentation_dir=args.segmentation_dir,
         out_dir=args.out_dir,
-        unet_path=args.unet_path,
+        unet_path=args.unet_path or UNET_PATH,
         unet_size=args.unet_size,
         roi_mode=args.roi_mode,
         fill_marginal=not args.no_fill_marginal,
@@ -2175,6 +2592,11 @@ def main() -> None:
         edge_artifact_filter=not args.no_edge_artifact_filter,
         edge_min_area=args.edge_min_area,
         edge_min_inward_px=args.edge_min_inward_px,
+        damage_schema=args.damage_schema,
+        include_mines=args.include_mines,
+        include_necrosis=args.include_necrosis,
+        include_tears=args.include_tears,
+        natural_openings_dir=args.natural_openings_dir,
     )
 
 

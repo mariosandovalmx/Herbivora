@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import numpy as np
 import cv2
-from scipy.ndimage import binary_fill_holes
 
 
 def largest_component(mask: np.ndarray) -> np.ndarray:
@@ -116,8 +115,22 @@ def largest_component_centroid(mask: np.ndarray) -> tuple[int, int]:
 
 
 def fill_holes(mask: np.ndarray) -> np.ndarray:
-    """Fill enclosed holes in a boolean mask."""
-    return binary_fill_holes(mask).astype(bool)
+    """Fill enclosed holes in a boolean mask.
+
+    The frame is padded so the flood can start outside the leaf even when the
+    leaf touches the border. ``flags=4`` matches the 4-neighbour structure used
+    by ``binary_fill_holes``.
+    """
+    binary = np.asarray(mask, dtype=bool)
+    height, width = binary.shape[:2]
+    if height == 0 or width == 0 or not binary.any():
+        return binary.copy()
+    canvas = np.zeros((height + 2, width + 2), np.uint8)
+    canvas[1:-1, 1:-1] = binary.astype(np.uint8)
+    flood_mask = np.zeros((height + 4, width + 4), np.uint8)
+    cv2.floodFill(canvas, flood_mask, (0, 0), 2, flags=4)
+    holes = canvas[1:-1, 1:-1] == 0
+    return binary | holes
 
 
 def remove_region(mask: np.ndarray,

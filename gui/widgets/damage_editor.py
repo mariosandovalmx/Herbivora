@@ -880,11 +880,16 @@ class DamageEditorCarousel(ImageCarousel):
             scale = self._meta.get("scale_cm2_per_px")
             al = _analyze_leaves()
             pct_txt = al.format_damage_pct(damage_pct)
+            _masks, loss = self._current_loss()
+            loss_txt = (
+                f"marginal_loss {al.format_damage_pct(loss['marginal_loss_pct'])}%"
+                f"  |  internal_loss {al.format_damage_pct(loss['internal_loss_pct'])}%"
+            )
             if scale is not None and self._state.report_area_cm2:
                 damage_cm2 = damage_px * float(scale)
-                text = f"Damage: {pct_txt}%  |  {damage_cm2:.2f} cm\u00b2"
+                text = f"Damage: {pct_txt}%  |  {damage_cm2:.2f} cm\u00b2  |  {loss_txt}"
             else:
-                text = f"Damage: {pct_txt}%"
+                text = f"Damage: {pct_txt}%  |  {loss_txt}"
         if self._metrics_label is not None:
             self._metrics_label.configure(text=text)
         cb = getattr(self, "_metrics_cb", None)
@@ -959,9 +964,12 @@ class DamageEditorCarousel(ImageCarousel):
         damage_px, damage_pct = self._current_metrics()
         image_name = str(self._meta.get("image_name", analyzed_stem_from_jpg(self._analyzed_path)))
         scale = self._meta.get("scale_cm2_per_px")
+        loss_masks, loss_fields = self._current_loss()
 
         self._meta["damage_px"] = damage_px
         self._meta["damage_pct"] = _analyze_leaves().round_damage_pct(damage_pct)
+        self._meta["marginal_loss_px"] = int(loss_fields["marginal_loss_px"])
+        self._meta["internal_loss_px"] = int(loss_fields["internal_loss_px"])
 
         try:
             dmg_path = analyzed_damage_mask_path(self._analyzed_path)
@@ -980,7 +988,14 @@ class DamageEditorCarousel(ImageCarousel):
                 str(self._analyzed_path),
                 scale_cm2_per_px=scale,
             )
-            self._update_results_csv(out, image_name, damage_px, damage_pct, scale)
+            _analyze_leaves().save_loss_class_masks(
+                self._analyzed_path.parent,
+                analyzed_stem_from_jpg(self._analyzed_path),
+                loss_masks,
+            )
+            self._update_results_csv(
+                out, image_name, damage_px, damage_pct, scale, loss_fields,
+            )
             self._damage_dirty = False
         except OSError:
             pass
@@ -989,6 +1004,27 @@ class DamageEditorCarousel(ImageCarousel):
         self._flush_damage_persist()
         super()._flush_persist()
 
+    def _current_loss(self) -> tuple[dict, dict]:
+        al = _analyze_leaves()
+        if self._damage_mask is None or self._leaf_roi is None or self._rgb_base is None:
+            shape = self._leaf_roi.shape if self._leaf_roi is not None else (1, 1)
+            empty = np.zeros(shape, dtype=bool)
+            masks = {al.MARGINAL_LOSS: empty, al.INTERNAL_LOSS: empty.copy()}
+            area = int(self._meta.get("leaf_area_px", 0)) if self._meta else 0
+            return masks, al.loss_area_fields(masks, area, None)
+        leaf = self._leaf_roi
+        area = int(self._meta.get("leaf_area_px", int(leaf.sum()))) if self._meta else int(leaf.sum())
+        scale = None
+        if self._meta is not None and self._meta.get("scale_cm2_per_px") not in (None, ""):
+            try:
+                scale = float(self._meta["scale_cm2_per_px"])
+            except (TypeError, ValueError):
+                scale = None
+        masks = al.split_final_damage_mask(
+            self._damage_mask, leaf, al.visible_tissue_mask(self._rgb_base, leaf),
+        )
+        return masks, al.loss_area_fields(masks, area, scale)
+
     def _update_results_csv(
         self,
         output_root: Path,
@@ -996,6 +1032,7 @@ class DamageEditorCarousel(ImageCarousel):
         damage_px: int,
         damage_pct: float,
         scale_cm2_per_px: float | None,
+        loss_fields: dict | None = None,
     ) -> None:
         csv_path = output_root / "analyzed" / "results.csv"
         if not csv_path.is_file():
@@ -1027,6 +1064,13 @@ class DamageEditorCarousel(ImageCarousel):
                 if "leaf_area_cm2" in fieldnames:
                     row["leaf_area_cm2"] = str(round(leaf_cm2, 4))
                 row["damage_cm2"] = str(round(damage_px * float(scale_cm2_per_px), 4))
+            if loss_fields:
+                for key, value in loss_fields.items():
+                    if key not in fieldnames:
+                        fieldnames.append(key)
+                        for other in rows:
+                            other.setdefault(key, "")
+                    row[key] = "" if value == "" else str(value)
             break
 
         try:

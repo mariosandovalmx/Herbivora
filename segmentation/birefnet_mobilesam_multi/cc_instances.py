@@ -20,6 +20,21 @@ class LeafInstance:
     mask: np.ndarray  # bool (H, W)
 
 
+def touching_pairs(masks: list[np.ndarray]) -> set[tuple[int, int]]:
+    """Return pairs of detected instances with overlapping or adjacent masks.
+
+    A component that already merged two leaves cannot be identified here.
+    """
+    pairs = set()
+    kernel = np.ones((3, 3), dtype=np.uint8)
+    dilated = [cv2.dilate(mask.astype(np.uint8), kernel).astype(bool) for mask in masks]
+    for i, mask in enumerate(dilated):
+        for j in range(i + 1, len(masks)):
+            if np.any(mask & masks[j]):
+                pairs.add((i, j))
+    return pairs
+
+
 def extract_leaf_instances(
     mask: np.ndarray,
     *,

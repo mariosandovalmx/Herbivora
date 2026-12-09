@@ -50,6 +50,35 @@ from utils.io_utils import (
 from image_io import VALID_IMAGE_EXTENSIONS as VALID_EXT, load_bgr  # noqa: E402
 
 
+_SEGMENTATION_MODELS: dict = {"birefnet": None, "mobilesam": None, "device": None}
+
+
+def _ensure_segmentation_models(birefnet, mobilesam, device, weights=None):
+    """Load BiRefNet and MobileSAM once, only after the local mask is not enough."""
+    from utils.segmentation_utils import get_device, load_birefnet, load_mobilesam
+
+    if device is None:
+        device = _SEGMENTATION_MODELS["device"] or get_device()
+        _SEGMENTATION_MODELS["device"] = device
+    if birefnet is None:
+        birefnet = _SEGMENTATION_MODELS["birefnet"]
+        if birefnet is None:
+            print("Loading BiRefNet_lite...", end=" ", flush=True)
+            started = time.time()
+            birefnet = load_birefnet(device)
+            _SEGMENTATION_MODELS["birefnet"] = birefnet
+            print(f"{time.time() - started:.1f}s")
+    if mobilesam is None:
+        mobilesam = _SEGMENTATION_MODELS["mobilesam"]
+        if mobilesam is None:
+            print("Loading MobileSAM...", end=" ", flush=True)
+            started = time.time()
+            mobilesam = load_mobilesam(device, weights=weights)
+            _SEGMENTATION_MODELS["mobilesam"] = mobilesam
+            print(f"{time.time() - started:.1f}s")
+    return birefnet, mobilesam, device
+
+
 # --------------------------------------------------------------------------- #
 # Config                                                                       #
 # --------------------------------------------------------------------------- #
@@ -154,7 +183,25 @@ def _segment_with_fallback(
         margin_frac = cfg["leaf"].get("box_prior_margin_frac", 0.25)
         region_mask, region_box = box_region_mask((H, W), box_prior, margin_frac)
 
+    mode = cfg["hybrid"]["mode"]
+    # A clear local-paper mask does not need BiRefNet or MobileSAM.
+    if mode == "evidence" and mask_prior is None and point_prior is None:
+        started = time.time()
+        visible, evidence_meta = _segment_evidence(
+            image, circle_info, cfg, birefnet, mobilesam, device,
+            region_mask=region_mask, point_prior=point_prior, seg_res=seg_res,
+        )
+        evidence_meta["elapsed_s"] = round(time.time() - started, 4)
+        evidence_meta["birefnet_ran"] = False
+        if not evidence_meta.get("needs_legacy"):
+            return visible, evidence_meta
+        print("  Local leaf prior is ambiguous; using the previous BiRefNet + MobileSAM fusion.")
+
     # ---- BiRefNet ----
+    if birefnet is None or mobilesam is None:
+        birefnet, mobilesam, device = _ensure_segmentation_models(
+            birefnet, mobilesam, device, cfg.get("mobilesam_weights")
+        )
     print(f"  BiRefNet_lite ({seg_res}px)...", end=" ", flush=True)
     t0 = time.time()
     M_bi = run_birefnet(image, birefnet, size=seg_res, device=device)
@@ -221,7 +268,6 @@ def _segment_with_fallback(
         M_sam = run_mobilesam_point(image, mobilesam, point=(cx, cy))
         print(f"{time.time()-t0:.2f}s  area={M_sam.sum()}")
 
-    mode = cfg["hybrid"]["mode"]
     M_final = merge_masks(M_bi, M_sam, mode)
     if region_mask is not None:
         M_final = M_final & region_mask
@@ -304,6 +350,7 @@ def _segment_with_fallback(
 
     seg_meta = {
         "hybrid_mode": mode,
+        "birefnet_ran": True,
         "iou_models": round(float(iou_final), 4),
         "low_confidence": bool(low_conf),
         "fallback_used": fallback_used,
@@ -312,6 +359,44 @@ def _segment_with_fallback(
         "point_prior": list(point_prior) if point_prior is not None else None,
     }
     return M_final, seg_meta
+
+
+def _public_segmentation(seg_meta: dict) -> dict:
+    return {key: value for key, value in seg_meta.items() if not key.startswith("_")}
+
+
+def _segment_evidence(
+    image: np.ndarray,
+    circle_info: dict,
+    cfg: dict,
+    birefnet,
+    mobilesam,
+    device,
+    *,
+    region_mask: np.ndarray | None,
+    point_prior: tuple[int, int] | None,
+    seg_res: int,
+) -> tuple[np.ndarray, dict]:
+    """Use the local-paper leaf mask. Neural models run only if this mask is ambiguous."""
+    del birefnet, mobilesam, device, seg_res
+    from utils.evidence_fusion import segment_from_evidence
+
+    circle_bbox = None
+    if cfg["leaf"].get("exclude_blue_region") and circle_info.get("found"):
+        circle_bbox = tuple(int(value) for value in circle_info["bbox"])
+
+    visible, seg_meta = segment_from_evidence(
+        image, None, lambda *_args: [], lambda *_args: [], cfg,
+        circle_bbox=circle_bbox, point_prior=point_prior, region_mask=region_mask,
+    )
+    if not seg_meta.get("needs_legacy"):
+        decision = "accepted" if seg_meta["accepted"] else "review"
+        print(
+            f"  Evidence {decision}: score={seg_meta['score']:.3f}  "
+            f"prior_recall={seg_meta['prior_recall']:.3f}  "
+            f"reasons={','.join(seg_meta['abstain_reasons']) or 'none'}"
+        )
+    return visible, seg_meta
 
 
 # --------------------------------------------------------------------------- #
@@ -426,9 +511,22 @@ def process_image(
         box_prior=box_prior, point_prior=point_prior, mask_prior=mask_prior,
     )
 
+    seg_public = _public_segmentation(seg_meta)
     if M_final.sum() == 0:
         print(f"  ERROR: all fallbacks failed, skipping {image_path.name}")
+        if seg_public.get("review_required"):
+            meta = {
+                "image_id": stem,
+                "source_image_name": image_path.name,
+                "original_size": [orig_w, orig_h],
+                "segmentation": seg_public,
+            }
+            save_metadata(meta, output_dir / "metadata" / f"{stem}.json")
+            return meta
         return {}
+    from utils.spatial_exports import crop_padding_fraction, export_isolation
+    if not cfg.get("resize_before_segmentation"):
+        export_isolation(M_final, output_dir, stem)
 
     # ---- Step 3: refine + composite ----
     M_solid = fill_holes(M_final) if cfg["leaf"].get("fill_internal_holes") else M_final
@@ -444,8 +542,8 @@ def process_image(
     # Composite on white (herbivory holes preserved via M_final)
     composite = composite_on_white(image, M_final, cfg["background_color"])
 
-    # Tight crop with small 2% buffer (avoids edge artefacts on serrated margins)
-    cropped, crop_bbox = crop_to_bbox(composite, M_solid, pad_frac=0.02)
+    padding = crop_padding_fraction()
+    cropped, crop_bbox = crop_to_bbox(composite, M_solid, pad_frac=padding)
 
     # Letterbox resize → 512×512, aspect-ratio preserved.
     # pad_fraction=0.03 reserves 3% white border on every side of the output
@@ -457,7 +555,7 @@ def process_image(
 
     # Same crop + letterbox for the binary mask
     mask_crop, _ = crop_to_bbox(
-        (M_solid.astype(np.uint8) * 255), M_solid, pad_frac=0.02
+        (M_solid.astype(np.uint8) * 255), M_solid, pad_frac=padding
     )
     mask_512, _, _ = resize_letterbox(mask_crop, cfg["output_size"],
                                       pad_fraction=0.03, bg_color=(0, 0, 0))
@@ -474,6 +572,15 @@ def process_image(
     out_mask = masks_out / f"{stem}_mask.png"
     cv2.imwrite(str(out_img), output_512)
     cv2.imwrite(str(out_mask), mask_bin)
+    if seg_public.get("records_visible_mask"):
+        visible_crop, _ = crop_to_bbox(
+            (M_final.astype(np.uint8) * 255), M_solid, pad_frac=padding
+        )
+        visible_512, _, _ = resize_letterbox(
+            visible_crop, cfg["output_size"], pad_fraction=0.03, bg_color=(0, 0, 0)
+        )
+        _, visible_bin = cv2.threshold(visible_512, 127, 255, cv2.THRESH_BINARY)
+        cv2.imwrite(str(masks_out / f"{stem}_visible.png"), visible_bin)
 
     if circle_info.get("found") and cfg.get("save_circle_crop"):
         circles_dir = output_dir / "circles"
@@ -488,9 +595,14 @@ def process_image(
 
     meta: dict = {
         "image_id": stem,
+        "source_image_name": image_path.name,
         "original_size": [orig_w, orig_h],
         "output_size": [cfg["output_size"], cfg["output_size"]],
         "scale_factor": round(scale_factor, 6),
+        "letterbox_content_size": [
+            max(1, round(cropped.shape[1] * scale_factor)),
+            max(1, round(cropped.shape[0] * scale_factor)),
+        ],
         "scale_source": "original_photo",
         "letterbox_offset": list(offset),
         "crop_bbox": list(crop_bbox),
@@ -502,13 +614,15 @@ def process_image(
         },
         "leaf": {
             "silhouette_area_px": silhouette_px,
+            "visible_area_px": remaining_px,
+            "reconstructed_silhouette_px": silhouette_px,
             "remaining_leaf_area_px": remaining_px,
             "damage_area_px": damage_px,
             "silhouette_area_mm2": round(silhouette_mm2, 4) if silhouette_mm2 is not None else None,
             "damage_area_mm2": round(damage_mm2, 4) if damage_mm2 is not None else None,
             "damage_percent": damage_pct,
         },
-        "segmentation": seg_meta,
+        "segmentation": seg_public,
         "output_path": str(out_img),
         "measurement_space": "pre_resized" if cfg.get("resize_before_segmentation")
                               else "original_resolution",
@@ -516,7 +630,7 @@ def process_image(
     save_metadata(meta, meta_dir / f"{stem}.json")
     print(f"  Saved → {out_img.name}  "
           f"silhouette={silhouette_px}px  damage={damage_pct:.2f}%  "
-          f"fallback={seg_meta['fallback_used']}")
+          f"fallback={seg_public['fallback_used']}")
     return meta
 
 
@@ -533,7 +647,7 @@ def main() -> None:
     parser.add_argument("--config", default=str(_HERE / "config.yaml"))
     parser.add_argument("--known-diameter-mm", type=float)
     parser.add_argument("--hybrid-mode",
-                        choices=["birefnet_primary", "mobilesam_primary",
+                        choices=["evidence", "birefnet_primary", "mobilesam_primary",
                                  "intersection", "union"])
     parser.add_argument("--seg-resolution", type=int)
     parser.add_argument("--output-size", type=int)
@@ -601,16 +715,20 @@ def main() -> None:
     from utils.segmentation_utils import load_birefnet, load_mobilesam, get_device
     device = get_device()
     print(f"Device: {device}")
+    cfg["mobilesam_weights"] = args.mobilesam_weights
+    if cfg["hybrid"]["mode"] == "evidence":
+        birefnet = mobilesam = None
+        print("Local paper mask runs first. BiRefNet loads only for an ambiguous photo.\n")
+    else:
+        print("Loading BiRefNet_lite...", end=" ", flush=True)
+        t0 = time.time()
+        birefnet = load_birefnet(device)
+        print(f"{time.time()-t0:.1f}s")
 
-    print("Loading BiRefNet_lite...", end=" ", flush=True)
-    t0 = time.time()
-    birefnet = load_birefnet(device)
-    print(f"{time.time()-t0:.1f}s")
-
-    print("Loading MobileSAM...", end=" ", flush=True)
-    t0 = time.time()
-    mobilesam = load_mobilesam(device, weights=args.mobilesam_weights)
-    print(f"{time.time()-t0:.1f}s\n")
+        print("Loading MobileSAM...", end=" ", flush=True)
+        t0 = time.time()
+        mobilesam = load_mobilesam(device, weights=args.mobilesam_weights)
+        print(f"{time.time()-t0:.1f}s\n")
 
     box_prior_dir = Path(args.box_prior_dir) if args.box_prior_dir else None
     if box_prior_dir is not None:
@@ -619,7 +737,7 @@ def main() -> None:
     if point_prior_dir is not None:
         print(f"Point prior: {point_prior_dir}  (MobileSAM prompted at user clicks)")
 
-    ok, failed = 0, 0
+    ok, review, failed = 0, 0, 0
     for i, img_path in enumerate(images, 1):
         print(f"[{i}/{len(images)}] {img_path.name}")
         try:
@@ -631,8 +749,10 @@ def main() -> None:
                 box_prior_dir=box_prior_dir,
                 point_prior_dir=point_prior_dir,
             )
-            if result:
+            if result and result.get("segmentation", {}).get("accepted", True):
                 ok += 1
+            elif result:
+                review += 1
             else:
                 failed += 1
         except Exception as e:
@@ -641,8 +761,8 @@ def main() -> None:
             traceback.print_exc()
             failed += 1
 
-    print(f"\nDone: {ok} succeeded, {failed} failed.")
-    if failed > 0:
+    print(f"\nDone: {ok} accepted, {review} need review, {failed} failed.")
+    if failed or review:
         sys.exit(1)
 
 

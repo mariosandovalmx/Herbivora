@@ -1,0 +1,4 @@
+numpy>=2.0
+Pillow
+scipy
+jsonschema>=4.18

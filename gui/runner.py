@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
+from time import perf_counter
 from typing import Callable
 
 from gui.paths import REPO_ROOT
@@ -110,6 +111,7 @@ class JobRunner:
             self.log(f"{'=' * 50}")
 
         def worker() -> None:
+            start = perf_counter()
             try:
                 fn(self.log, lambda: self._cancel_requested)
                 if self._cancel_requested:
@@ -120,6 +122,7 @@ class JobRunner:
             except Exception as e:
                 self.log(f"Exception: {e}")
                 result = JobResult(JobStatus.FAILED, -1, str(e))
+            self.log(f"Elapsed: {perf_counter() - start:.3f}s ({result.status.value})")
             with self._lock:
                 self._status = result.status
             self._on_done(result)
@@ -164,6 +167,7 @@ class JobRunner:
 
     def _run_process(self, cmd: list[str], cwd: Path) -> JobResult:
         self._cancel_requested = False
+        start = perf_counter()
         try:
             self._proc = subprocess.Popen(
                 cmd,
@@ -197,6 +201,8 @@ class JobRunner:
         except Exception as e:
             self.log(f"Exception: {e}")
             return JobResult(JobStatus.FAILED, -1, str(e))
+        finally:
+            self.log(f"Elapsed: {perf_counter() - start:.3f}s")
 
     def cancel(self) -> None:
         self._cancel_requested = True

@@ -69,7 +69,7 @@ class ProjectState:
 
     # BiRefNet + MobileSAM segmentation
     birefnet_known_diameter_mm: float = 6.0
-    birefnet_hybrid_mode: str = "birefnet_primary"
+    birefnet_hybrid_mode: str = "evidence"
     birefnet_seg_resolution: int = PIPELINE_RESOLUTION
     birefnet_output_size: int = PIPELINE_RESOLUTION
     birefnet_agreement_threshold: float = 0.85
@@ -89,6 +89,8 @@ class ProjectState:
     # Contour
     contour_method: str = "recon_unet_shape"
     contour_morphology: str = "auto"
+    contour_reference_manifest: str = ""
+    contour_legacy_auto: bool = False
     leaf_refine: str = "complete"
     leaf_img_size: int = 384
     leaf_normalize_bg: bool = True

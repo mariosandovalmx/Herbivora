@@ -626,9 +626,13 @@ class InteractiveSamSession:
         if not images:
             raise RuntimeError(f"No images found in {input_dir}")
 
-        self.ensure_mobilesam(log=log, weights=mobilesam_weights)
-        self.ensure_birefnet(log=log)
         self._ensure_path()
+        if hybrid_mode == "evidence":
+            if log:
+                log("Local paper mask runs first. BiRefNet loads only for an ambiguous photo.")
+        else:
+            self.ensure_mobilesam(log=log, weights=mobilesam_weights)
+            self.ensure_birefnet(log=log)
 
         from run_pipeline import _load_cfg, process_image
 
@@ -642,11 +646,12 @@ class InteractiveSamSession:
                 "agreement_threshold": agreement_threshold,
             },
         )
+        cfg["mobilesam_weights"] = mobilesam_weights
         output_dir.mkdir(parents=True, exist_ok=True)
 
         if log:
             log(
-                f"BiRefNet + MobileSAM (in-GUI, models kept warm)\n"
+                f"BiRefNet + MobileSAM\n"
                 f"  Input : {input_dir}  ({len(images)} images)\n"
                 f"  Output: {output_dir}\n"
                 f"  Mode  : {cfg['hybrid']['mode']}  |  "
@@ -654,7 +659,7 @@ class InteractiveSamSession:
                 f"Out: {cfg['output_size']}px"
             )
 
-        ok = failed = 0
+        ok = review = failed = 0
         n = len(images)
         for i, img_path in enumerate(images, 1):
             if should_cancel and should_cancel():
@@ -673,8 +678,14 @@ class InteractiveSamSession:
                     remove_blue=remove_blue,
                     save_debug=True,
                 )
-                if result:
+                accepted = bool(result) and result.get("segmentation", {}).get("accepted", True)
+                if accepted:
                     ok += 1
+                elif result:
+                    review += 1
+                    if log:
+                        reasons = result.get("segmentation", {}).get("abstain_reasons", [])
+                        log(f"  REVIEW: {', '.join(reasons) or 'low confidence'}")
                 else:
                     failed += 1
             except Exception as e:
@@ -683,8 +694,8 @@ class InteractiveSamSession:
                     log(f"  ERROR: {e}")
 
         if log:
-            log(f"Done: {ok} succeeded, {failed} failed.")
-        return ok, failed
+            log(f"Done: {ok} accepted, {review} need review, {failed} failed.")
+        return ok, review + failed
 
     def finalize_batch(
         self,

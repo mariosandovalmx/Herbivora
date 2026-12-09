@@ -200,6 +200,8 @@ Windows and macOS installers show the full license agreement and require accepta
 | Document | Purpose |
 |:---------|:--------|
 | [USER_GUIDE.md](USER_GUIDE.md) | End-user install and first analysis |
+| [benchmark/README.md](benchmark/README.md) | Headless runs, contour references and timing for the resubmission |
+| [validation/README.md](validation/README.md) | Independent split audit, spatial scoring and annotation protocol |
 | [INSTALL.md](INSTALL.md) | Short install reference and advanced notes |
 | [CHANGELOG.md](CHANGELOG.md) | Version history |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Third-party licenses |

@@ -39,16 +39,18 @@ def export_leaf_outputs(
         save_metadata,
     )
     from utils.circle_utils import crop_circle  # type: ignore[import-not-found]
+    from utils.spatial_exports import crop_padding_fraction, export_isolation
 
     bg = tuple(cfg["background_color"])
+    padding = crop_padding_fraction()
     composite = composite_on_white(image_bgr, M_final, bg)
-    cropped, crop_bbox = crop_to_bbox(composite, M_solid, pad_frac=0.02)
+    cropped, crop_bbox = crop_to_bbox(composite, M_solid, pad_frac=padding)
     output_img, scale_factor, offset = resize_letterbox(
         cropped, cfg["output_size"], pad_fraction=0.03, bg_color=bg
     )
 
     mask_crop, _ = crop_to_bbox(
-        (M_solid.astype(np.uint8) * 255), M_solid, pad_frac=0.02
+        (M_solid.astype(np.uint8) * 255), M_solid, pad_frac=padding
     )
     mask_lb, _, _ = resize_letterbox(
         mask_crop, cfg["output_size"], pad_fraction=0.03, bg_color=(0, 0, 0)
@@ -65,6 +67,7 @@ def export_leaf_outputs(
     out_mask = masks_out / f"{stem}_mask.png"
     cv2.imwrite(str(out_img), output_img)
     cv2.imwrite(str(out_mask), mask_bin)
+    export_isolation(M_final, output_dir, stem)
 
     if (
         circle_info
@@ -89,6 +92,10 @@ def export_leaf_outputs(
     meta = dict(meta)
     meta["image_id"] = stem
     meta["scale_factor"] = round(float(scale_factor), 6)
+    meta["letterbox_content_size"] = [
+        max(1, round(cropped.shape[1] * scale_factor)),
+        max(1, round(cropped.shape[0] * scale_factor)),
+    ]
     meta["letterbox_offset"] = list(offset)
     meta["crop_bbox"] = list(crop_bbox)
     meta["output_size"] = [cfg["output_size"], cfg["output_size"]]
