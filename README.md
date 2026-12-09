@@ -66,7 +66,7 @@
 - **Leaf-type contour specialists** — choose Auto or Entire / Serrated / Lobed / Compound so UNET Shape matches leaf morphology
 - **Multiple leaves per photo** — optional BiRefNet + MobileSAM split into `{photo}_leaf_N` units (one CSV row each after Analysis)
 - **Interactive editors** — refine contour and damage masks with Add / Remove / Line / Polygon tools
-- **Analysis extras** — superficial scraped-tissue detection, improved frass handling in damage zones, semi-transparent overlays
+- **Analysis extras** — superficial scraped-tissue detection, improved frass handling in damage zones, semi-transparent overlays, and a copyable summary table (total / margin / lamina / necrotic damage, in % and cm² when a scale is present)
 - **Installers** — Windows Setup.exe and macOS DMG; source installers for advanced users
 - **Open model weights** — Herbivora U-Nets on [`mariosandovalmx/Herbivora`](https://huggingface.co/mariosandovalmx/Herbivora)
 
@@ -94,9 +94,9 @@ You do **not** need to install Python manually on Windows when using the recomme
 1. **Project** — set input / output folders; run **Check installation**. Optionally enable **Multiple leaves per photo**.
 2. **Segmentation** — BiRefNet + MobileSAM (recommended), Intact Leaves, or Interactive.
 3. **Contour / ROI** — pick leaf type (or Auto), run UNET Shape; optionally **Edit Contour**.
-4. **Analysis** — run the damage U-Net; optionally **Edit Damage**.
+4. **Analysis** — run the damage U-Net; optionally **Edit Damage**. The left panel shows Total, Margin, Lamina, and Necrotic damage for the selected leaf (% and cm² when a scale is present).
 
-Results are written to `{output}/analyzed/` (`results.csv` + overlays).
+Results are written to `{output}/analyzed/` (`results.csv` + overlays). The Analysis table reports the same totals for the selected leaf.
 
 > **Multi-leaf tip:** leaves in the same photo should not touch or overlap, or they may merge into one component.
 

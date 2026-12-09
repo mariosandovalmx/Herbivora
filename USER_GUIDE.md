@@ -155,8 +155,15 @@ Launch with:
    1. **Segmentation** (BiRefNet + MobileSAM recommended)
    2. **Contour / ROI** (UNET Shape; optional Edit Contour)
    3. **Analysis** (damage U-Net; optional Edit Damage)
-6. Results appear under `{output}/analyzed/`:
-   - `results.csv`
+6. On the **Analysis** tab, the left panel shows a **Damage summary** table for the leaf selected on the right:
+   - **Total damage** — all pixels counted as herbivory
+   - **Margin damage** — missing tissue connected to the outer contour (open chewing)
+   - **Lamina damage** — enclosed holes inside the leaf blade
+   - **Necrotic damage** — remaining damaged tissue that is still present (not a hole)
+   - Values are shown in **%** of the reconstructed leaf area. The **cm²** column appears when **Damage % + area (cm²)** is selected and a blue scale dot was detected.
+   - Select rows and press **Ctrl+C**, or use **Copy table**, to paste into a spreadsheet. The table cannot be edited.
+7. Results also appear under `{output}/analyzed/`:
+   - `results.csv` (headline damage plus margin / lamina loss; necrosis when a damage-v2 model is used)
    - `*_analyzed.jpg` overlays
 
 ### Multiple leaves in one photo

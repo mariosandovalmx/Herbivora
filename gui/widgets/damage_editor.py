@@ -240,8 +240,12 @@ class DamageEditorCarousel(ImageCarousel):
         self._edit_active_cb = cb
 
     def set_metrics_callback(self, cb) -> None:
-        """Optional callback(text: str) whenever damage % / status text changes."""
+        """Optional callback(payload: dict | str) when damage metrics or status change."""
         self._metrics_cb = cb
+
+    def refresh_metrics_display(self) -> None:
+        """Re-send the current leaf summary (e.g. after toggling cm² output)."""
+        self._update_metrics_label()
 
     def is_edit_damage_active(self) -> bool:
         return self._edit_active
@@ -870,32 +874,109 @@ class DamageEditorCarousel(ImageCarousel):
         damage_pct = (damage_px / leaf_area * 100.0) if leaf_area > 0 else 0.0
         return damage_px, damage_pct
 
-    def _update_metrics_label(self) -> None:
+    def _scale_cm2_per_px(self) -> float | None:
+        if not self._meta:
+            return None
+        raw = self._meta.get("scale_cm2_per_px")
+        try:
+            scale = float(raw) if raw not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+        if scale is None or scale <= 0:
+            return None
+        return scale
+
+    def _necrotic_metrics(
+        self,
+        damage_px: int,
+        margin_px: int,
+        lamina_px: int,
+    ) -> tuple[int, float]:
+        """Necrosis class from damage-v2 when present; else remaining damage."""
+        area = int((self._meta or {}).get("leaf_area_px", 0) or 0)
+        mdc = (self._meta or {}).get("model_damage_classes")
+        if (
+            isinstance(mdc, dict)
+            and mdc.get("class_necrosis_px") not in (None, "")
+            and not self._damage_dirty
+        ):
+            try:
+                px = int(mdc.get("class_necrosis_px") or 0)
+            except (TypeError, ValueError):
+                px = 0
+            try:
+                pct = float(mdc.get("class_necrosis_pct") or 0.0)
+            except (TypeError, ValueError):
+                pct = (px / area * 100.0) if area > 0 else 0.0
+            return px, pct
+        px = max(0, int(damage_px) - int(margin_px) - int(lamina_px))
+        pct = (px / area * 100.0) if area > 0 else 0.0
+        return px, pct
+
+    def _metrics_payload(self) -> dict:
+        if not self._edit_mode or self._meta is None:
+            payload = {
+                "empty": True,
+                "include_cm2": bool(self._state.report_area_cm2),
+            }
+            if self._status_msg:
+                payload["status"] = self._status_msg
+            return payload
+        damage_px, damage_pct = self._current_metrics()
+        _masks, loss = self._current_loss()
+        margin_px = int(loss.get("marginal_loss_px") or 0)
+        lamina_px = int(loss.get("internal_loss_px") or 0)
+        try:
+            margin_pct = float(loss.get("marginal_loss_pct") or 0.0)
+        except (TypeError, ValueError):
+            margin_pct = 0.0
+        try:
+            lamina_pct = float(loss.get("internal_loss_pct") or 0.0)
+        except (TypeError, ValueError):
+            lamina_pct = 0.0
+        necrotic_px, necrotic_pct = self._necrotic_metrics(damage_px, margin_px, lamina_px)
+        scale = self._scale_cm2_per_px()
+        include_cm2 = bool(self._state.report_area_cm2) and scale is not None
+        payload = {
+            "leaf_area_px": int(self._meta.get("leaf_area_px", 0) or 0),
+            "total_damage_px": int(damage_px),
+            "total_damage_pct": float(damage_pct),
+            "margin_damage_px": margin_px,
+            "margin_damage_pct": margin_pct,
+            "lamina_damage_px": lamina_px,
+            "lamina_damage_pct": lamina_pct,
+            "necrotic_damage_px": int(necrotic_px),
+            "necrotic_damage_pct": float(necrotic_pct),
+            "include_cm2": include_cm2,
+            "scale_cm2_per_px": scale,
+        }
+        if include_cm2 and scale is not None:
+            payload["total_damage_cm2"] = round(damage_px * scale, 4)
+            payload["margin_damage_cm2"] = round(margin_px * scale, 4)
+            payload["lamina_damage_cm2"] = round(lamina_px * scale, 4)
+            payload["necrotic_damage_cm2"] = round(necrotic_px * scale, 4)
         if self._status_msg:
-            text = self._status_msg
-        elif not self._edit_mode or self._meta is None:
-            text = ""
-        else:
-            damage_px, damage_pct = self._current_metrics()
-            scale = self._meta.get("scale_cm2_per_px")
-            al = _analyze_leaves()
-            pct_txt = al.format_damage_pct(damage_pct)
-            _masks, loss = self._current_loss()
-            loss_txt = (
-                f"marginal_loss {al.format_damage_pct(loss['marginal_loss_pct'])}%"
-                f"  |  internal_loss {al.format_damage_pct(loss['internal_loss_pct'])}%"
-            )
-            if scale is not None and self._state.report_area_cm2:
-                damage_cm2 = damage_px * float(scale)
-                text = f"Damage: {pct_txt}%  |  {damage_cm2:.2f} cm\u00b2  |  {loss_txt}"
-            else:
-                text = f"Damage: {pct_txt}%  |  {loss_txt}"
+            payload["status"] = self._status_msg
+        return payload
+
+    def _update_metrics_label(self) -> None:
+        payload = self._metrics_payload()
+        text = self._status_msg or ""
         if self._metrics_label is not None:
+            if not text and not payload.get("empty"):
+                al = _analyze_leaves()
+                pct_txt = al.format_damage_pct(payload.get("total_damage_pct", 0.0))
+                if payload.get("include_cm2") and payload.get("total_damage_cm2") is not None:
+                    text = (
+                        f"Damage: {pct_txt}%  |  {payload['total_damage_cm2']:.2f} cm\u00b2"
+                    )
+                else:
+                    text = f"Damage: {pct_txt}%"
             self._metrics_label.configure(text=text)
         cb = getattr(self, "_metrics_cb", None)
         if cb is not None:
             try:
-                cb(text)
+                cb(payload)
             except Exception:
                 pass
 

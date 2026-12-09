@@ -79,7 +79,7 @@ If the GUI fails on Windows, check `gui_error.log`.
 
 1. **Project** → set Input / Output → **Check installation** (all models OK)
 2. **Segmentation** → **Contour / ROI** → **Analysis**
-3. Open `{output}/analyzed/results.csv`
+3. Open `{output}/analyzed/results.csv` (total / margin / lamina / necrotic damage). The Analysis tab also shows these values for the selected leaf.
 
 ---
 

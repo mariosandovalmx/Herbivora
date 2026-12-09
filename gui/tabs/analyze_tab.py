@@ -13,6 +13,7 @@ from gui.pipeline import build_analyze_args, script_path
 from gui.image_sources import analyze_sources
 from gui.state import ProjectState
 from gui.widgets.damage_editor import DamageEditorCarousel
+from gui.widgets.damage_summary import DamageSummaryTable
 from gui.widgets.split_pane import SplitPane
 from gui.widgets.info_button import InfoButton
 
@@ -269,16 +270,35 @@ class AnalyzeTab(ctk.CTkFrame):
         self._edit_hint.grid(row=8, column=0, sticky="ew", pady=(0, 8))
         self._edit_hint.grid_remove()
 
-        self._damage_metrics = ctk.CTkLabel(
-            scroll,
-            text="",
-            text_color=("#1b5e20", "#81c784"),
-            wraplength=340,
-            justify="left",
-            anchor="w",
-            font=ctk.CTkFont(size=15, weight="bold"),
-        )
-        self._damage_metrics.grid(row=9, column=0, sticky="ew", pady=(4, 12))
+        summary_header = ctk.CTkFrame(scroll, fg_color="transparent")
+        summary_header.grid(row=9, column=0, sticky="ew", pady=(8, 0))
+        ctk.CTkLabel(
+            summary_header,
+            text="Selected leaf",
+            font=ctk.CTkFont(size=13, weight="bold"),
+        ).pack(side="left")
+        InfoButton(
+            summary_header,
+            title="Damage summary",
+            message=(
+                "Values are for the leaf currently shown on the right.\n\n"
+                "Total damage: all pixels counted as herbivory (headline value).\n"
+                "Margin damage: missing tissue connected to the outer contour "
+                "(open chewing; orange overlay).\n"
+                "Lamina damage: enclosed holes inside the leaf blade "
+                "(internal_loss; blue overlay).\n"
+                "Necrotic damage: remaining damaged tissue that is still present, "
+                "or the necrosis class when a damage-v2 model is used.\n\n"
+                "Percentages are relative to the reconstructed leaf ROI. "
+                "The cm² column appears when Measurement output is "
+                "Damage % + area (cm²) and a scale was detected.\n\n"
+                "Select one or more rows and press Ctrl+C, or use Copy table. "
+                "The table cannot be edited."
+            ),
+        ).pack(side="left", padx=8)
+
+        self._summary_table = DamageSummaryTable(scroll)
+        self._summary_table.grid(row=10, column=0, sticky="ew", pady=(4, 12))
 
     def _toggle_advanced(self) -> None:
         if self._adv_visible:
@@ -298,8 +318,26 @@ class AnalyzeTab(ctk.CTkFrame):
         self._adv_toggle.configure(text="Advanced options  ▼")
         self._adv_frame.grid_remove()
 
-    def _on_damage_metrics(self, text: str) -> None:
-        self._damage_metrics.configure(text=text or "")
+    def _on_damage_metrics(self, payload) -> None:
+        table = getattr(self, "_summary_table", None)
+        if table is None:
+            return
+        if isinstance(payload, str):
+            table.set_status(payload)
+            return
+        if not isinstance(payload, dict):
+            return
+        include_cm2 = bool(payload.get("include_cm2")) and bool(self._state.report_area_cm2)
+        table.set_include_cm2(include_cm2)
+        if payload.get("empty"):
+            table.clear()
+        else:
+            table.set_metrics(payload)
+        status = payload.get("status")
+        if status:
+            table.set_status(str(status))
+        elif payload.get("empty"):
+            table.set_status(None)
 
     def _on_edit_active_changed(self, active: bool) -> None:
         if active:
@@ -344,6 +382,12 @@ class AnalyzeTab(ctk.CTkFrame):
             self._scale_area_row.grid()
         else:
             self._scale_area_row.grid_remove()
+        include = val == "Damage % + area (cm\u00b2)"
+        self._state.report_area_cm2 = include
+        if getattr(self, "_summary_table", None) is not None:
+            self._summary_table.set_include_cm2(include)
+        if hasattr(self, "_carousel") and hasattr(self._carousel, "refresh_metrics_display"):
+            self._carousel.refresh_metrics_display()
 
     def load_from_state(self) -> None:
         self._state.apply_fixed_pipeline_resolution()
