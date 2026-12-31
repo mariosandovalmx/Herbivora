@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import sys
 import threading
+import tkinter as tk
+from tkinter import messagebox
 from pathlib import Path
 
 import customtkinter as ctk
@@ -22,6 +24,8 @@ from gui.paths import (
     list_images,
     segmentation_dir,
 )
+from gui.calibration import MIXED_BATCH_WARNING, SCALE_MODES, positive_number
+from gui.sample_datasets import SAMPLE_DATASETS, SampleDataset
 from gui.state import ProjectState
 from gui.widgets.folder_picker import PathPickerRow
 from gui.widgets.image_carousel import ImageCarousel
@@ -100,10 +104,11 @@ class _CollapsibleSection(ctk.CTkFrame):
 # ---------------------------------------------------------------------------
 
 class ProjectTab(ctk.CTkFrame):
-    def __init__(self, master, state: ProjectState, on_change, **kwargs) -> None:
+    def __init__(self, master, state: ProjectState, on_change, *, job_active=lambda: False, **kwargs) -> None:
         super().__init__(master, **kwargs)
         self._state = state
         self._on_change = on_change
+        self._job_active = job_active
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(0, weight=1)
 
@@ -135,20 +140,30 @@ class ProjectTab(ctk.CTkFrame):
             message=(
                 "Input folder: Where your original images are located.\n"
                 "Output folder: Where all generated masks and analysis results will be saved.\n\n"
-                "Use sample images sets both folders to the photos included with "
-                "Herbivora (test_imgs), so you can try the software without "
-                "choosing your own pictures. The photos are restored every time "
-                "you press the button."
+                "Use sample images: choose No scale, Blue circle / scale or Mixed batch. "
+                "Each set has its own input and output folder under sample_runs. "
+                "Do not edit or delete those photos. Reselecting keeps results. "
+                "Check the real circle diameter before using areas in cm². "
+                "Skip segmentation and Multiple leaves per photo are turned off."
             ),
         ).pack(side="left", padx=8)
-        ctk.CTkButton(
-            row_proj,
-            text="Use sample images",
-            width=170,
-            height=28,
-            font=ctk.CTkFont(size=12),
-            command=self._on_use_sample_images,
-        ).pack(side="left", padx=(8, 0))
+        self._sample_button = ctk.CTkButton(
+            row_proj, text="Use sample images  ▾", width=180, height=28,
+            font=ctk.CTkFont(size=12), command=self._on_use_sample_images,
+        )
+        self._sample_button.pack(side="left", padx=(8, 0))
+        self._sample_menu = tk.Menu(self._sample_button, tearoff=False, font=("Segoe UI", 18))
+        for dataset in SAMPLE_DATASETS:
+            self._sample_menu.add_command(
+                label=dataset.label, font=("Segoe UI", 18),
+                command=lambda item=dataset: self._load_sample(item)
+            )
+        # CTkButton delegates focus and key events to its text label.
+        self._sample_button._text_label.configure(takefocus=True)
+        for key in ("<Return>", "<space>", "<Down>"):
+            self._sample_button.bind(key, self._on_use_sample_images)
+        self._sample_button.bind("<FocusIn>", lambda e: self._sample_button.configure(border_width=2))
+        self._sample_button.bind("<FocusOut>", lambda e: self._sample_button.configure(border_width=0))
 
         self._input_picker = PathPickerRow(scroll, "Input folder")
         self._input_picker.grid(row=1, column=0, sticky="ew", pady=4)
@@ -241,20 +256,36 @@ class ProjectTab(ctk.CTkFrame):
 
         row_scale = ctk.CTkFrame(scroll, fg_color="transparent")
         row_scale.grid(row=7, column=0, sticky="w", pady=(4, 4))
-        self._remove_blue = ctk.CTkCheckBox(
-            row_scale,
-            text="Scale reference in photo (blue dot)",
-            command=self._on_remove_blue_toggled,
+        ctk.CTkLabel(row_scale, text="Batch scale reference").grid(row=0, column=0, sticky="w")
+        self._scale_mode = ctk.CTkOptionMenu(
+            row_scale, values=list(SCALE_MODES.values()), command=self._on_scale_changed,
         )
-        self._remove_blue.pack(side="left")
+        self._scale_mode.grid(row=0, column=1, padx=8)
         InfoButton(
-            row_scale,
-            title="Scale reference (blue dot)",
-            message=(
-                "Enable when photos contain a blue reference dot.\n"
-                "The dot is excluded from masks and can be used for cm² analysis."
-            ),
-        ).pack(side="left", padx=8)
+            row_scale, title="Batch scale reference",
+            message="Choose Mixed batch if only some photos have a circle. "
+                    "Mark or exclude individual references in Segmentation.",
+        ).grid(row=0, column=2)
+        self._scale_diameter_row = ctk.CTkFrame(row_scale, fg_color="transparent")
+        self._scale_diameter_row.grid(row=1, column=0, columnspan=3, sticky="w", pady=4)
+        ctk.CTkLabel(self._scale_diameter_row, text="Default circle diameter (mm)").pack(side="left")
+        self._scale_diameter = ctk.CTkEntry(self._scale_diameter_row, width=75)
+        self._scale_diameter.pack(side="left", padx=8)
+        self._scale_diameter.bind("<FocusOut>", self._on_scale_changed)
+        self._scale_diameter.bind("<Return>", self._on_scale_changed)
+
+        self._mixed_scale_notice = ctk.CTkFrame(row_scale)
+        self._mixed_scale_notice.grid(row=2, column=0, columnspan=3, sticky="ew", pady=4)
+        ctk.CTkLabel(self._mixed_scale_notice, text="Mixed Batch: Important Information",
+                     font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=8)
+        ctk.CTkLabel(self._mixed_scale_notice, text=MIXED_BATCH_WARNING, wraplength=370,
+                     justify="left").pack(anchor="w", padx=8)
+        actions = ctk.CTkFrame(self._mixed_scale_notice, fg_color="transparent")
+        actions.pack(anchor="w", padx=8, pady=6)
+        ctk.CTkButton(actions, text="Continue with Mixed Batch",
+                      command=self._mixed_scale_notice.grid_remove).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(actions, text="Go Back", width=85, command=self._undo_mixed_mode).pack(side="left")
+        self._mixed_scale_notice.grid_remove()
 
         # ── Models auto-status badge ──────────────────────────────────────
         self._models_status_frame = ctk.CTkFrame(scroll, corner_radius=8)
@@ -537,18 +568,54 @@ class ProjectTab(ctk.CTkFrame):
     # Folder pickers
     # ------------------------------------------------------------------
 
-    def _on_use_sample_images(self) -> None:
-        """Select the bundled test_imgs photos as Input (and Output)."""
-        from tkinter import messagebox
+    def _sample_blocked(self) -> bool:
+        if self._job_active() or self._skip_prep_busy:
+            messagebox.showinfo(
+                "Job in progress",
+                "Wait for the current job to finish or cancel it before switching samples. "
+                "The job is using the current input and output folders.",
+                parent=self.winfo_toplevel(),
+            )
+            return True
+        return False
 
-        demo = ensure_demo_images_dir()
-        if demo is None:
+    def _on_use_sample_images(self, event=None):
+        if not self._sample_blocked():
+            button = self._sample_button
+            dark = ctk.get_appearance_mode() == "Dark"
+            self._sample_menu.configure(
+                background="#242424" if dark else "#ffffff",
+                foreground="#ffffff" if dark else "#202020",
+                activebackground="#126c54", activeforeground="#ffffff",
+            )
+            self._sample_menu.tk_popup(
+                button.winfo_rootx(), button.winfo_rooty() + button.winfo_height()
+            )
+        return "break"
+
+    def _load_sample(self, dataset: SampleDataset) -> None:
+        if self._sample_blocked():
+            return
+        try:
+            demo = ensure_demo_images_dir(dataset)
+        except OSError as exc:
             messagebox.showerror(
-                "Sample images not found",
-                "The included sample photos (test_imgs) could not be located.\n\n"
-                "Reinstall Herbivora or restore the test_imgs folder next to the program.",
+                "Sample images unavailable",
+                f"Could not load {dataset.name}.\n\n{exc}\n\n"
+                "Check folder permissions or restore the original photos from the installer.",
+                parent=self.winfo_toplevel(),
             )
             return
+
+        if self._skip_segmentation.get() or self._state.skip_segmentation:
+            self._skip_segmentation.deselect()
+            self._on_skip_segmentation_toggled()
+        if self._multi_leaf.get() or self._state.multi_leaf_photos:
+            self._multi_leaf.deselect()
+            self._on_multi_leaf_toggled()
+        label = SCALE_MODES[dataset.mode]
+        self._scale_mode.set(label)
+        self._on_scale_changed(label)
         self._input_picker.set(str(demo))
         if self._input_refresh_job is not None:
             self.after_cancel(self._input_refresh_job)
@@ -679,12 +746,43 @@ class ProjectTab(ctk.CTkFrame):
         if n > 0:
             self.set_skip_prep_status("done", image_count=n)
 
-    def _on_remove_blue_toggled(self) -> None:
-        self._state.remove_blue = bool(self._remove_blue.get())
-        if not self._state.remove_blue:
-            # No blue-dot scale → Analysis can only report damage %.
-            self._state.report_area_cm2 = False
+    def _sync_scale_settings(self):
+        mode = next(key for key, label in SCALE_MODES.items() if label == self._scale_mode.get())
+        self._state.scale_mode = mode
+        self._state.remove_blue = mode != "none"
+        diameter = positive_number(self._scale_diameter.get())
+        if diameter is not None:
+            self._state.birefnet_known_diameter_mm = diameter
+
+    def _on_scale_changed(self, event=None):
+        previous = self._state.batch_scale_mode()
+        self._sync_scale_settings()
+        current = self._state.batch_scale_mode()
+        if isinstance(event, str) and current == "mixed" and previous != "mixed":
+            self._previous_scale_mode = previous
+            self._mixed_scale_notice.grid()
+        elif current != "mixed":
+            self._mixed_scale_notice.grid_remove()
+        self._update_scale_controls()
         self._on_change()
+
+    def _undo_mixed_mode(self):
+        self._scale_mode.set(SCALE_MODES[self._previous_scale_mode])
+        self._on_scale_changed()
+
+    def _update_scale_controls(self):
+        if self._scale_mode.get() == SCALE_MODES["none"]:
+            self._scale_diameter_row.grid_remove()
+        else:
+            self._scale_diameter_row.grid()
+
+    def validate_scale_settings(self):
+        if self._scale_mode.get() == SCALE_MODES["none"] or positive_number(self._scale_diameter.get()):
+            return True
+        from tkinter import messagebox
+
+        messagebox.showerror("Batch scale reference", "Enter a positive circle diameter in millimeters in Project.")
+        return False
 
     def _on_multi_leaf_toggled(self) -> None:
         """Enable multi-leaf mode; mutually exclusive with Skip segmentation."""
@@ -772,13 +870,13 @@ class ProjectTab(ctk.CTkFrame):
             return False
         return True
 
-    def load_from_state(self) -> None:
-        self._input_picker.set(self._state.input_dir)
+    def load_from_state(self, *, detect_models=True) -> None:
+        self._input_picker.set(self._state.input_dir, notify=False)
         # If output_dir is empty, mirror input_dir so the picker always shows a value
         # and state stays consistent with what output_path() returns
         if not self._state.output_dir and self._state.input_dir:
             self._state.output_dir = self._state.input_dir
-        self._output_picker.set(self._state.output_dir)
+        self._output_picker.set(self._state.output_dir, notify=False)
 
         if self._state.skip_segmentation:
             self._skip_segmentation.select()
@@ -791,14 +889,14 @@ class ProjectTab(ctk.CTkFrame):
         else:
             self._multi_leaf.deselect()
 
-        if self._state.remove_blue:
-            self._remove_blue.select()
-        else:
-            self._remove_blue.deselect()
+        self._scale_mode.set(SCALE_MODES[self._state.batch_scale_mode()])
+        self._mixed_scale_notice.grid_remove()
+        self._scale_diameter.delete(0, "end")
+        self._scale_diameter.insert(0, f"{self._state.birefnet_known_diameter_mm:g}")
+        self._update_scale_controls()
 
-        # Auto-detect first; fall back to whatever is saved in state
         detected = auto_detect_models()
-        self._apply_detected(detected)
+        self._apply_detected(detected if detect_models else {})
         self._update_models_badge(detected)
 
         self.refresh_status()
@@ -811,17 +909,15 @@ class ProjectTab(ctk.CTkFrame):
         return list_images(inp)
 
     def refresh_preview(self) -> None:
-        if not self._input_image_paths():
-            self._carousel.set_paths([], empty_message="Please define the input folder")
-            return
-        self._carousel.set_paths(self._input_image_paths())
+        paths = self._input_image_paths()
+        self._carousel.set_paths(paths, empty_message=None if paths else "Please define the input folder")
 
-    def sync_to_state(self) -> None:
+    def sync_to_state(self, *, notify: bool = True) -> None:
         self._state.input_dir = self._input_picker.get()
         self._state.output_dir = self._output_picker.get()
         self._state.skip_segmentation = bool(self._skip_segmentation.get())
         self._state.multi_leaf_photos = bool(self._multi_leaf.get())
-        self._state.remove_blue = bool(self._remove_blue.get())
+        self._sync_scale_settings()
         # Always pull model paths from pickers (Browse alone used to leave state stale).
         mobilesam = self._mobilesam_picker.get()
         if mobilesam and mobilesam != self._state.mobilesam_model:
@@ -835,7 +931,8 @@ class ProjectTab(ctk.CTkFrame):
             path = picker.get().strip().strip("\"'")
             if path:
                 setattr(self._state, MORPHOLOGY_MODEL_STATE_ATTR[morph], path)
-        self._on_change()
+        if notify:
+            self._on_change()
 
     def refresh_status(self) -> None:
         out = self._state.output_path()
@@ -847,7 +944,6 @@ class ProjectTab(ctk.CTkFrame):
             f"Output: {out}"
         ]
         self._status_label.configure(text="\n".join(lines))
-        self.refresh_preview()
 
     # ------------------------------------------------------------------
     # Check installation
@@ -885,6 +981,13 @@ class ProjectTab(ctk.CTkFrame):
                     lines.append(f"CUDA available: {torch.cuda.is_available()}")
                     if torch.cuda.is_available():
                         lines.append(f"GPU: {torch.cuda.get_device_name(0)}")
+                    else:
+                        from torch_device import nvidia_gpu_present
+
+                        if nvidia_gpu_present():
+                            lines.append(
+                                "NVIDIA GPU detected, but this PyTorch build is CPU-only."
+                            )
                     mps = getattr(torch.backends, "mps", None)
                     if mps is not None and mps.is_available():
                         lines.append("Apple MPS (Metal): available")

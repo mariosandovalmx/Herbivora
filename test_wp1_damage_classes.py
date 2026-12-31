@@ -112,6 +112,83 @@ class LossPartitionTests(unittest.TestCase):
         self.assertGreater(margin_pixel[0], margin_pixel[2])
         self.assertGreater(hole_pixel[2], hole_pixel[0])
 
+    def test_rim_contact_does_not_turn_intact_tissue_into_margin(self):
+        reconstructed = np.zeros((30, 30), dtype=bool)
+        reconstructed[2:28, 2:28] = True
+        rgb = np.full((30, 30, 3), 255, dtype=np.uint8)
+        rgb[reconstructed] = (30, 120, 40)
+        damage = np.zeros_like(reconstructed)
+        damage[2:12, 10:16] = True  # starts on the green rim and runs inward
+
+        masks = analysis.split_final_damage_mask(
+            damage,
+            reconstructed,
+            analysis.visible_tissue_mask(rgb, reconstructed),
+        )
+        self.assertEqual(int(masks["marginal_loss"].sum()), 0)
+        self.assertEqual(int(masks["internal_loss"].sum()), 0)
+
+    def test_gray_enclosed_hole_counts_as_lamina_not_margin(self):
+        reconstructed = np.zeros((30, 30), dtype=bool)
+        reconstructed[2:28, 2:28] = True
+        rgb = np.full((30, 30, 3), 255, dtype=np.uint8)
+        rgb[reconstructed] = (30, 120, 40)
+        rgb[12:18, 12:18] = (210, 210, 208)
+        damage = np.zeros_like(reconstructed)
+        damage[12:18, 12:18] = True
+        visible = analysis.visible_tissue_mask(rgb, reconstructed)
+
+        self.assertFalse(visible[14, 14])
+        masks = analysis.split_final_damage_mask(damage, reconstructed, visible)
+        self.assertEqual(int(masks["marginal_loss"].sum()), 0)
+        self.assertEqual(int(masks["internal_loss"].sum()), 36)
+        self.assertLessEqual(
+            int(masks["marginal_loss"].sum()) + int(masks["internal_loss"].sum()),
+            int(damage.sum()),
+        )
+
+
+class ExperimentalNecrosisPreviewTests(unittest.TestCase):
+    def test_candidates_are_display_only_and_restricted_to_eligible_tissue(self):
+        rgb = np.full((40, 40, 3), 255, dtype=np.uint8)
+        visible = np.zeros((40, 40), dtype=bool)
+        visible[4:36, 4:36] = True
+        rgb[visible] = (30, 120, 40)
+        rgb[12:20, 12:20] = (95, 48, 12)
+        rgb[7:9, 7:9] = (95, 48, 12)  # too small after opening
+        excluded = np.zeros_like(visible)
+        excluded[12:16, 12:20] = True
+
+        candidates, meta = analysis.detect_necrosis_candidates(
+            rgb, visible, exclude_mask=excluded, min_area=10,
+        )
+        self.assertGreater(meta["reference_px"], 0)
+        self.assertTrue(candidates[17, 15])
+        self.assertFalse(np.any(candidates & excluded))
+        self.assertFalse(np.any(candidates & ~visible))
+        self.assertFalse(candidates[7:9, 7:9].any())
+
+    def test_default_overlay_is_byte_identical_and_preview_does_not_change_metrics(self):
+        rgb = np.full((16, 16, 3), 255, dtype=np.uint8)
+        roi = np.zeros((16, 16), dtype=bool)
+        roi[2:14, 2:14] = True
+        rgb[roi] = (30, 120, 40)
+        damage = np.zeros_like(roi)
+        damage[7:9, 7:9] = True
+        default = analysis.compose_damage_rgb(rgb, damage, roi)
+        explicit_none = analysis.compose_damage_rgb(
+            rgb, damage, roi, necrosis_candidates=None,
+        )
+        self.assertTrue(np.array_equal(default, explicit_none))
+        before = (int(damage.sum()), int(roi.sum()))
+        preview = np.zeros_like(roi)
+        preview[10:12, 10:12] = True
+        shown = analysis.compose_damage_rgb(
+            rgb, damage, roi, necrosis_candidates=preview,
+        )
+        self.assertFalse(np.array_equal(default, shown))
+        self.assertEqual(before, (int(damage.sum()), int(roi.sum())))
+
 
 class DamageAnalysisExportTests(unittest.TestCase):
     def setUp(self):

@@ -105,14 +105,8 @@ if errorlevel 1 (
 )
 
 echo.
-if /i "%TORCH_FLAVOR%"=="cuda" (
-    echo Installing PyTorch CUDA 12.4 wheels (NVIDIA GPU)...
-    echo Requires a recent NVIDIA driver. See https://pytorch.org
-    .venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
-) else (
-    echo Installing PyTorch CPU wheels...
-    .venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-)
+echo Installing PyTorch (%TORCH_FLAVOR%)...
+.venv\Scripts\python.exe torch_device.py --flavor %TORCH_FLAVOR%
 if errorlevel 1 (
     echo ERROR installing PyTorch
     if /i not "%HERBIVOR_INSTALL_PAUSE%"=="0" pause
@@ -124,6 +118,15 @@ echo Installing Herbivora packages from requirements.txt...
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 if errorlevel 1 (
     echo ERROR in pip install -r requirements.txt
+    if /i not "%HERBIVOR_INSTALL_PAUSE%"=="0" pause
+    exit /b 1
+)
+
+echo.
+echo Restoring the PyTorch build that matches this install...
+.venv\Scripts\python.exe torch_device.py --flavor %TORCH_FLAVOR% --force
+if errorlevel 1 (
+    echo ERROR restoring PyTorch
     if /i not "%HERBIVOR_INSTALL_PAUSE%"=="0" pause
     exit /b 1
 )

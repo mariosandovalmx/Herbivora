@@ -1,0 +1,55 @@
+{
+  "image_id": "PXL_20260525_235442773",
+  "source_image_name": "PXL_20260525_235442773.jpg",
+  "original_size": [
+    3072,
+    4080
+  ],
+  "output_size": [
+    1024,
+    1024
+  ],
+  "scale_factor": 0.494905,
+  "letterbox_content_size": [
+    569,
+    1020
+  ],
+  "scale_source": "original_photo",
+  "letterbox_offset": [
+    227,
+    2
+  ],
+  "crop_bbox": [
+    683,
+    1203,
+    1832,
+    3264
+  ],
+  "pre_ratio": [
+    1.0,
+    1.0
+  ],
+  "circle": {
+    "found": false,
+    "known_diameter_mm": 6.0
+  },
+  "leaf": {
+    "silhouette_area_px": 1222636,
+    "remaining_leaf_area_px": 1222636,
+    "damage_area_px": 0,
+    "silhouette_area_mm2": null,
+    "damage_area_mm2": null,
+    "damage_percent": 0.0
+  },
+  "segmentation": {
+    "hybrid_mode": "birefnet_primary",
+    "iou_models": 0.9771,
+    "low_confidence": false,
+    "fallback_used": "none",
+    "box_prior_used": false,
+    "point_prior_used": false,
+    "point_prior": null
+  },
+  "output_path": "D:\\Mega\\GitHub\\Herbivora\\benchmark_runs\\test_imgs_auto_safety\\segmentation\\white_bg\\PXL_20260525_235442773.png",
+  "measurement_space": "original_resolution"
+}

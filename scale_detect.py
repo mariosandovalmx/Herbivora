@@ -3,7 +3,7 @@
 Provides the functions used by analyze_leaves.py:
     load_scale_json, lookup_scale_factor, write_scale_json, scan_folder
 
-JSON format: {image_name_or_stem: cm2_per_px2, ..., "_orig_dims": {name: [w, h]}}
+Scale entries may be legacy numeric factors or records with scale_cm2_per_px.
 """
 
 from __future__ import annotations
@@ -13,6 +13,8 @@ import math
 import re
 import sys
 from pathlib import Path
+
+from gui.calibration import positive_number
 
 import cv2
 import numpy as np
@@ -46,7 +48,7 @@ def _detect_blue_circle_bgr(bgr: np.ndarray) -> dict | None:
     result = detect_blue_circle(bgr, _DETECT_CFG)
     if not result.get("found"):
         return None
-    return {"area_px": result["area_px"], "diameter_px": result["diameter_px"]}
+    return result
 
 
 def scan_folder(
@@ -86,6 +88,14 @@ def load_scale_json(path: str | Path) -> dict:
         return {}
 
 
+def _entry_factor(value):
+    if isinstance(value, dict):
+        if value.get("calibration_status", "calibrated") != "calibrated":
+            return None
+        value = value.get("scale_cm2_per_px")
+    return positive_number(value)
+
+
 def lookup_scale_factor(scale_data: dict, image_name: str) -> float | None:
     """Return cm²/px² for image_name, trying bare stem and _white_bg-stripped variants.
 
@@ -98,31 +108,31 @@ def lookup_scale_factor(scale_data: dict, image_name: str) -> float | None:
     # 1. Exact filename match
     v = scale_data.get(image_name)
     if v is not None:
-        return float(v)
+        return _entry_factor(v)
 
     # 2. Bare stem (e.g. "IMG_001.png" → "IMG_001")
     stem = Path(image_name).stem
     v = scale_data.get(stem)
     if v is not None:
-        return float(v)
+        return _entry_factor(v)
 
     # 3. Strip _white_bg suffix and try bare base + extensions
     base = _WHITE_BG_RE.sub("", stem)
     if base != stem:
         v = scale_data.get(base)
         if v is not None:
-            return float(v)
+            return _entry_factor(v)
         for ext in (".jpg", ".jpeg", ".png", ".tif", ".tiff",
                     ".JPG", ".JPEG", ".PNG", ".TIF", ".TIFF"):
             v = scale_data.get(base + ext)
             if v is not None:
-                return float(v)
+                return _entry_factor(v)
 
     # 4. Stem (no _white_bg stripped) with extensions
     for ext in (".jpg", ".jpeg", ".png", ".tif", ".tiff",
                 ".JPG", ".JPEG", ".PNG", ".TIF", ".TIFF"):
         v = scale_data.get(stem + ext)
         if v is not None:
-            return float(v)
+            return _entry_factor(v)
 
     return None

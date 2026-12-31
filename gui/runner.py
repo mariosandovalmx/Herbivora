@@ -64,23 +64,32 @@ class JobRunner:
         *,
         title: str = "",
         cwd: Path | None = None,
+        prepare_args: Callable[[], list[str]] | None = None,
     ) -> None:
         if self.is_running:
             self.log("A job is already running.")
             return
         work_cwd = cwd or REPO_ROOT
-        cmd = [sys.executable, str(script), *args]
+        self._cancel_requested = False
         with self._lock:
             self._status = JobStatus.RUNNING
         if title:
             self.log(f"{'=' * 50}")
             self.log(title)
             self.log(f"{'=' * 50}")
-        self.log(f"Command: {' '.join(cmd)}")
-        self.log(f"CWD: {work_cwd}")
-
         def worker() -> None:
-            result = self._run_process(cmd, work_cwd)
+            try:
+                prepared = prepare_args() if prepare_args is not None else args
+                if self._cancel_requested:
+                    result = JobResult(JobStatus.CANCELLED, message="Cancelled by the user")
+                else:
+                    cmd = [sys.executable, "-u", str(script), *prepared]
+                    self.log(f"Command: {' '.join(cmd)}")
+                    self.log(f"CWD: {work_cwd}")
+                    result = self._run_process(cmd, work_cwd)
+            except Exception as exc:
+                self.log(f"Exception: {exc}")
+                result = JobResult(JobStatus.FAILED, -1, str(exc))
             with self._lock:
                 self._status = result.status
             self._on_done(result)
@@ -150,7 +159,7 @@ class JobRunner:
                     break
                 self.log(f"{'=' * 50}")
                 self.log(title)
-                cmd = [sys.executable, str(script), *args]
+                cmd = [sys.executable, "-u", str(script), *args]
                 step_result = self._run_process(cmd, work_cwd)
                 if step_result.status != JobStatus.SUCCESS:
                     final = step_result
@@ -166,10 +175,12 @@ class JobRunner:
         self._thread.start()
 
     def _run_process(self, cmd: list[str], cwd: Path) -> JobResult:
-        self._cancel_requested = False
+        if self._cancel_requested:
+            return JobResult(JobStatus.CANCELLED, message="Cancelled by the user")
         start = perf_counter()
+        proc = None
         try:
-            self._proc = subprocess.Popen(
+            proc = subprocess.Popen(
                 cmd,
                 cwd=str(cwd),
                 stdout=subprocess.PIPE,
@@ -180,14 +191,16 @@ class JobRunner:
                 bufsize=1,
                 env={**os.environ, "PYTHONUTF8": "1"},
             )
-            assert self._proc.stdout is not None
-            for line in self._proc.stdout:
-                if self._cancel_requested:
-                    self._proc.terminate()
-                    break
-                self._on_log(line.rstrip("\n\r"))
-            code = self._proc.wait()
-            self._proc = None
+            with self._lock:
+                self._proc = proc
+            if self._cancel_requested:
+                self._request_process_stop(proc)
+            assert proc.stdout is not None
+            with proc.stdout:
+                for line in proc.stdout:
+                    if not self._cancel_requested:
+                        self._on_log(line.rstrip("\n\r"))
+            code = proc.wait()
             if self._cancel_requested:
                 return JobResult(JobStatus.CANCELLED, code, "Process cancelled")
             if code == 0:
@@ -202,21 +215,36 @@ class JobRunner:
             self.log(f"Exception: {e}")
             return JobResult(JobStatus.FAILED, -1, str(e))
         finally:
+            if proc is not None and proc.poll() is None:
+                self._request_process_stop(proc)
+                proc.wait()
+            with self._lock:
+                self._proc = None
             self.log(f"Elapsed: {perf_counter() - start:.3f}s")
+
+    @staticmethod
+    def _request_process_stop(proc: subprocess.Popen) -> None:
+        if proc.poll() is not None:
+            return
+        try:
+            proc.terminate()
+        except OSError:
+            pass
+
+        def escalate() -> None:
+            if proc.poll() is None:
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+
+        timer = threading.Timer(2.0, escalate)
+        timer.daemon = True
+        timer.start()
 
     def cancel(self) -> None:
         self._cancel_requested = True
         with self._lock:
             proc = self._proc
         if proc is not None:
-            try:
-                proc.terminate()
-            except OSError:
-                pass
-            try:
-                proc.wait(timeout=2)
-            except Exception:
-                try:
-                    proc.kill()
-                except OSError:
-                    pass
+            self._request_process_stop(proc)

@@ -241,7 +241,12 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/dist"
 
           # Tracked files only; users run these scripts directly after extracting.
-          git archive --format=tar --prefix="${NAME}/" HEAD | tar -x -C "$WORK"
+          git archive --format=tar --prefix="${NAME}/" HEAD -- . \
+            ':(exclude)test_imgs*' ':(exclude)sample_runs' | tar -x -C "$WORK"
+          # Require every sample in the tag, even if a local checkout has extra files.
+          python3 gui/sample_datasets.py --list > "$WORK/photos"
+          mapfile -t photos < "$WORK/photos"
+          git archive --format=tar --prefix="${NAME}/" HEAD -- "${photos[@]}" | tar -x -C "$WORK"
           for f in install.sh herbivora.sh Install_Herbivora.command; do
             test -f "$WORK/$NAME/$f"
             chmod +x "$WORK/$NAME/$f"

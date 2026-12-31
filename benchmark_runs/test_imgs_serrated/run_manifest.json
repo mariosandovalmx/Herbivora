@@ -1,0 +1,276 @@
+{
+  "schema_version": 1,
+  "software_version": "1.4.4",
+  "source_sha256": {
+    "herbivora_batch.py": "1df78e19d59b974c48b85694bc27ba2be4dc7e95c9e90274313e0b31ab30e2cc",
+    "VERSION": "0b1e1bf78c370c12eed1b46c8cd384b68971522e7b5f8388bdb7f09212c987f8",
+    "contour/inference/__init__.py": "0c74fa46633ef21184d298474cff2a2a6789451cf6874d2e438362614575c8a2",
+    "contour/inference/bg_normalize.py": "6e403c4e909cd63c8a280a17aa36b8e2b6c16cea58416133e07eef9363e7b06e",
+    "contour/inference/gap_detector.py": "4325703f97dbbe88369b9ba067661b30488c447f4a639d7f839c6f984c6bfbea",
+    "contour/inference/gui_batch.py": "22483b8072bf084761da41e0a5808b9d9794fb50cff1e6e2accdd0a57860da2f",
+    "contour/inference/mask_refine.py": "4c3527fdb9923fefc751dc04d6e353b480e7d6a6aea8617628c42ab500f6d63d",
+    "contour/inference/mask_smooth.py": "56d950aeba59490ecd358527ec55c3f082f599e7703e1827671da5f83540edce",
+    "contour/inference/overlay_viz.py": "17c7e9126d32f7b3f6c58a3ff548b5e2a812875035514b57079c083a3b4a9bcf",
+    "contour/inference/petiole_utils.py": "330cad2f4f434884188338ab4cf4f46b5c20dcc968e06b343a611513f4865d24",
+    "contour/inference/predict.py": "926017f48f7a861fb2f90859e31c465a4f5e584e40e380c7985663ed4930cfb0",
+    "contour/inference/reference.py": "e09ee37f59bce8e608ce0a71c049d46d24eb02bbeb8c488df960a29193f39634",
+    "contour/inference/selection.py": "07e79ff344d19f4d488461ab37cef78840b825abab70b3e57516fbc098f2a04a",
+    "gui/__init__.py": "d1c2a9d0ff961dd666568e011327be94941b3f0352e8b682b826e73db23aa642",
+    "gui/app.py": "c617b78bb20bd154526fab86d26453c13dee5afd1b44cf44a881931833cfa1e9",
+    "gui/export_measurements.py": "1f88caf73b48d9bd0bba7d321af76426a7c080ad6d5da1f7de5869b9b7e016be",
+    "gui/icons.py": "43d704f3ee674ad5616e2a1a103de8cd238ae9d3ae482319366ee7cc03132622",
+    "gui/image_sources.py": "5e36ed210069f16e1ee2bd89df2610f10505a077314c48e408494862b84b32f8",
+    "gui/interactive_sam_session.py": "d5e35c2c16aa5b03cd958de39310fb619fbc7965d3188cac90d39620b841fd14",
+    "gui/main.py": "75497cda52f8dcf9075b2b15bab8c0e904b09e2a1e29c9b35895d9af533d05b7",
+    "gui/open_path.py": "6966cc75afd5e1697827933d424e6a58e3c3297d0c72a1baa0d4474a16995c97",
+    "gui/paths.py": "28aeeeff766bd006ec2851b8fbb5257684b7942385a7660f1c9ddd6cf62cbea7",
+    "gui/pipeline.py": "e18261d52db0e3d1dfeb8d8a88b7e65b9aae3c1fc6090e7406a17f600b00c361",
+    "gui/runner.py": "da907d2deab6676e1c43d71ec825e287b4e8f1fcab0e1f22b0ef377561bfc61c",
+    "gui/splash.py": "c04ad0f3748c426716e3a2dd583a018c2c794133567d906c38e671903c3b76e0",
+    "gui/state.py": "0ed7f2fe06acce52f8e2042beef40237883a28e87598aae0a23d8ce35280c92d",
+    "gui/tabs/__init__.py": "2b3f1331c7a44c8dd84b00a5b961e1627844f26723583a23112781c16d646014",
+    "gui/tabs/analyze_tab.py": "379008dca969e7c0b631769846317eb39c4a5ea145483924095b94e933dbf0cd",
+    "gui/tabs/contour_tab.py": "f566d7a86944eadc5f96d4ea4ef79897e8a0c747fa8053e9b1d30f14d3045c12",
+    "gui/tabs/project_tab.py": "a4285c11ae0682d78aeadd6f4a0f24647c21bc1a51f81c37a69a3b36b3317477",
+    "gui/tabs/segment_tab.py": "0ef1e0993a92770c4a5acc00477bcfb68bb1a5e3107a9251a78aad83a759e8c9",
+    "gui/widgets/__init__.py": "b54ab8d6bebfa62b129a1ab3086fc0dcca6de507d7a5c48ab7ab3b04b7441af6",
+    "gui/widgets/contour_editor.py": "af5d87c042ffde2a7fbde7ef375ecf05b039d35ef12614251fadf7a1f57c4b00",
+    "gui/widgets/damage_editor.py": "84037863d69a5e8cc454113a9e49298aed417fc67d7850542eb7d66b6c37d22e",
+    "gui/widgets/folder_picker.py": "024c3a488096ef1fc0f4cc923fc9b9cce3eebbcbb07e4977ca3c823661ebbbca",
+    "gui/widgets/image_carousel.py": "d7036853c02b108f73ba5179894efe8c2b5e25b1d12230428cabf70cecab9b11",
+    "gui/widgets/info_button.py": "997c61b6fb7f593132a53b91fbf8d55e597f83cbd102e3591d0282d14d12b7bf",
+    "gui/widgets/job_status_panel.py": "d19c9d77fea9933f669e33f8a678d335c0f1ce4a9566b2da5b334858471cbc46",
+    "gui/widgets/log_panel.py": "06ce2bf63b90ede83117fbbfbca5b1b8a9bad2a6ca5b23cb8588f1b3124cfa41",
+    "gui/widgets/shape_selector.py": "de94385c50e22b1a755c3c54427e5f6068a1711c49ddac54930b3f395914759d",
+    "gui/widgets/split_pane.py": "4c920cfb486467bce4300d09f7cf602c9dd82bc52774a1afe6aa7f23bdfeb987",
+    "segmentation/artifact_filters.py": "4f1272107442fc113584a1a720acb228680df56a89d88d3a7e58f78a4fb38968",
+    "segmentation/birefnet_mobilesam/config.yaml": "7330fa051787f82f0a0d60fa72937ea84ce6ea983cdee5c4747f3f578508a481",
+    "segmentation/birefnet_mobilesam/run_pipeline.py": "016415111a5d28e235eee236b5a6ff25a0fb44c6e6104151ffad5ca129acb458",
+    "segmentation/birefnet_mobilesam/utils/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "segmentation/birefnet_mobilesam/utils/circle_utils.py": "16d7c9432b3ac257bf39c4be361682410c804c0a6f67985c10b916c620411799",
+    "segmentation/birefnet_mobilesam/utils/io_utils.py": "58c6460f253316ea26863911d7b08a6e1c3b077d65715ffbb3497676febc9c8f",
+    "segmentation/birefnet_mobilesam/utils/mask_utils.py": "a840a2efa1cb79b63959fbb8b040cf4acc9d043e1af0ad448e70aba0c6e2667a",
+    "segmentation/birefnet_mobilesam/utils/scale_utils.py": "47c98748845850b93fb0ef31383fed14011558a410ca5572a653a6bae82d7e27",
+    "segmentation/birefnet_mobilesam/utils/segmentation_utils.py": "37f49762c13609ae15c114553de2d115de8850885cd70a3b00602c0ad01a7b1d",
+    "segmentation/birefnet_mobilesam/utils/spatial_exports.py": "58ecbda4383915723360ef9b22f21f8b4bf8328753e431416957852d22e5cd2b",
+    "segmentation/birefnet_mobilesam_multi/__init__.py": "42101372e238df1acd07ebcccac9712457c0ce2a922e57dc5c5a2f2b6a08fb23",
+    "segmentation/birefnet_mobilesam_multi/cc_instances.py": "eb5d854ed5c2085a6f9309847376e7af5171cf0dd0f7741b7ed32b9808472b4c",
+    "segmentation/birefnet_mobilesam_multi/config.yaml": "42d9bb6173939a1caaec96228581dbde4fb5b27e46c70f6c3bc7ecfea849b823",
+    "segmentation/birefnet_mobilesam_multi/export_leaf.py": "0a007f8ec25f93583f1b125a269b09fa7c1e90c79dd767e5743bf8634eb498e3",
+    "segmentation/birefnet_mobilesam_multi/run_multi_pipeline.py": "e64bc44b23e67ae9d56f66f258ae5d63dc346cb0990bd3c798368b0d48f4f415",
+    "segmentation/intact_core.py": "14c92a42553188eef9aed9537f3070c1d59813d60413a0bc8919b209176814b9",
+    "segmentation/scale_metadata.py": "3cd18b2ff322829b972693fd1cce4f7a4b6f761132c849532156f32755366372",
+    "segmentation/segment_intact.py": "8b9cf819e2fb201fe884c4f59de1d8d09893aeee84e5f1ed2a775e033be82823",
+    "segmentation/whitebg_masks.py": "30e411e92f1db585d6bb3a492fc31b01a69c45a8b8e86d20465f5ce7c7822f60",
+    "analyze_leaves.py": "38050c361f2b4b4c47de96cc49d5d4c1fa5eb212aee354103d8a94d9752485d5",
+    "damage_classes.py": "c7df4b32193e235f2838c206ff0613cbcef6de31c6eb9a9ca0bba6700adab33d",
+    "image_io.py": "286103e39d566f899213cb8b45029b0cf5f330da238400d0ad1ba37530192619",
+    "model.py": "8bf77ca4d0c50173cdc185aab32dc4c478d62cf0a07fe1dda1fd4b2d825f79b1",
+    "scale_detect.py": "50a6b610c1e346352c558876904f2de2828012326bb1b97f53146567d6b1eaf8"
+  },
+  "requested": {
+    "input": "test_imgs",
+    "out": "benchmark_runs\\test_imgs_serrated",
+    "segmentation": "hybrid",
+    "contour_mode": "serrated",
+    "through": "contour",
+    "reference_manifest": null,
+    "contour_weights": null,
+    "damage_weights": null,
+    "damage_schema": "legacy-v1",
+    "include_mines": false,
+    "include_necrosis": false,
+    "include_tears": false,
+    "mobilesam_weights": null,
+    "device": "cpu",
+    "birefnet_revision": "aa62cd87eafb9cc43056d08ef3615a14628b831d",
+    "scale_marker_mm": null,
+    "spatial_exports": false,
+    "crop_padding": 0.02
+  },
+  "packages": {
+    "torch": "2.6.0+cu124",
+    "torchvision": "0.21.0+cu124",
+    "transformers": "5.11.0",
+    "numpy": "2.4.4",
+    "opencv-python": "4.13.0.92",
+    "opencv-python-headless": "4.13.0.92",
+    "pillow": "12.2.0",
+    "segmentation-models-pytorch": "0.5.0"
+  },
+  "hardware": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+    "logical_cpus": 16,
+    "python": "3.13.12 | packaged by Anaconda, Inc. | (main, Feb 24 2026, 16:05:56) [MSC v.1942 64 bit (AMD64)]"
+  },
+  "input_sha256": {
+    "PXL_20260525_234036988.jpg": "117a17ed1a367e45dd7cfd2c9f0c66eb53cf37fbef71a0aae7dd03502b897221",
+    "PXL_20260525_234116142.jpg": "c634c8f09afd9f16291f4bb4c29641e9f94ee2e1b51c5f4a84528f4be40eab27",
+    "PXL_20260525_234924825.jpg": "3298264c09c24c79ef7cb8ac8af9fbdb89f7a6c2c890ecd29285783299c31654",
+    "PXL_20260525_235044007.jpg": "fa1c804066ae5d91953b039235761bef25671e44fbe2064bb8b4eb81d0716d80",
+    "PXL_20260525_235435985.jpg": "214243391fc838c8f187b57b6461f147bf3192a1102b2643d5c2ece856dffd27",
+    "PXL_20260525_235442773.jpg": "d191546505fa8ceb5e3367aa17215ca51870793e9b5b97990d1bc51253b9bb48",
+    "PXL_20260810_235721011.jpg": "1114d23adbd0dc6a8d7aa7f05dfc78344d01791c1196e9d3e95b6cfdb5abc3ca"
+  },
+  "model_sha256": {
+    "D:\\Mega\\GitHub\\Herbivora\\models\\best_model.pth": "e044e386382d5ef1e6b901ce0dd844ea7f251d235e7a7dc44dc17e439e519595",
+    "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape.pth": "ca461cbfeb6565df973476085d0ed0ab95d0237836c40cec613f562923eedabe",
+    "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_compound.pth": "1d5cbe486828ea2413a5fc9d083a729c18112455d9cc0885e95026d7c2bbe59f",
+    "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_lobed.pth": "5e143360d6a347325d81e2d1e5c294c1e8bfbbb04163277eb132b9a5cb1319a9",
+    "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_serrated.pth": "c22a9c81f28244805fe03f82a40ed44464ed91fd4f09c4037fffc472ad22f9eb",
+    "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_smooth.pth": "a236c11de6a7d8ad6ec98038f6e72c874f5322f12bd54accca9a3d504a986a65",
+    "D:\\Mega\\GitHub\\Herbivora\\models\\mobile_sam.pt": "6dbb90523a35330fedd7f1d3dfc66f995213d81b29a5ca8108dbcdd4e37d6c2f"
+  },
+  "reference_manifest_sha256": null,
+  "timing_scope": "Wall time per process including startup, loading, I/O and possible downloads; excludes human intervention.",
+  "stages": [
+    {
+      "name": "segmentation",
+      "command": [
+        "C:\\Users\\sando\\miniconda3\\python.exe",
+        "-u",
+        "D:\\Mega\\GitHub\\Herbivora\\segmentation\\birefnet_mobilesam\\run_pipeline.py",
+        "--input",
+        "D:\\Mega\\GitHub\\Herbivora\\test_imgs",
+        "--output",
+        "D:\\Mega\\GitHub\\Herbivora\\benchmark_runs\\test_imgs_serrated\\segmentation",
+        "--known-diameter-mm",
+        "6.0",
+        "--hybrid-mode",
+        "birefnet_primary",
+        "--seg-resolution",
+        "1024",
+        "--output-size",
+        "1024",
+        "--agreement-threshold",
+        "0.85",
+        "--no-remove-blue",
+        "--mobilesam-weights",
+        "D:\\Mega\\GitHub\\Herbivora\\models\\mobile_sam.pt",
+        "--allow-non-venv"
+      ],
+      "status": "ok",
+      "seconds": 122.337254
+    },
+    {
+      "name": "contour",
+      "command": [
+        "C:\\Users\\sando\\miniconda3\\python.exe",
+        "-u",
+        "D:\\Mega\\GitHub\\Herbivora\\contour\\inference\\gui_batch.py",
+        "--input",
+        "D:\\Mega\\GitHub\\Herbivora\\benchmark_runs\\test_imgs_serrated\\segmentation\\white_bg",
+        "--output",
+        "D:\\Mega\\GitHub\\Herbivora\\benchmark_runs\\test_imgs_serrated\\leaf_roi_preview",
+        "--device",
+        "cpu",
+        "--checkpoint",
+        "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_serrated.pth",
+        "--config",
+        "D:\\Mega\\GitHub\\Herbivora\\contour\\configs\\config_train_f2lsm.yaml",
+        "--morphology",
+        "serrated",
+        "--specialist",
+        "smooth=D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_smooth.pth",
+        "--specialist",
+        "serrated=D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_serrated.pth",
+        "--specialist",
+        "lobed=D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_lobed.pth",
+        "--specialist",
+        "compound=D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_compound.pth"
+      ],
+      "status": "ok",
+      "seconds": 11.93379
+    }
+  ],
+  "status": "ok",
+  "crops": [
+    "PXL_20260525_234036988.png",
+    "PXL_20260525_234116142.png",
+    "PXL_20260525_234924825.png",
+    "PXL_20260525_235044007.png",
+    "PXL_20260525_235435985.png",
+    "PXL_20260525_235442773.png",
+    "PXL_20260810_235721011.png"
+  ],
+  "contour_results": {
+    "PXL_20260525_234036988.png": {
+      "image": "PXL_20260525_234036988.png",
+      "requested_mode": "serrated",
+      "status": "ok",
+      "selection": "manual",
+      "selection_reasons": [
+        "fixed_mode_requested_serrated"
+      ],
+      "morphology": "serrated",
+      "checkpoint": "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_serrated.pth"
+    },
+    "PXL_20260525_234116142.png": {
+      "image": "PXL_20260525_234116142.png",
+      "requested_mode": "serrated",
+      "status": "ok",
+      "selection": "manual",
+      "selection_reasons": [
+        "fixed_mode_requested_serrated"
+      ],
+      "morphology": "serrated",
+      "checkpoint": "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_serrated.pth"
+    },
+    "PXL_20260525_234924825.png": {
+      "image": "PXL_20260525_234924825.png",
+      "requested_mode": "serrated",
+      "status": "ok",
+      "selection": "manual",
+      "selection_reasons": [
+        "fixed_mode_requested_serrated"
+      ],
+      "morphology": "serrated",
+      "checkpoint": "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_serrated.pth"
+    },
+    "PXL_20260525_235044007.png": {
+      "image": "PXL_20260525_235044007.png",
+      "requested_mode": "serrated",
+      "status": "ok",
+      "selection": "manual",
+      "selection_reasons": [
+        "fixed_mode_requested_serrated"
+      ],
+      "morphology": "serrated",
+      "checkpoint": "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_serrated.pth"
+    },
+    "PXL_20260525_235435985.png": {
+      "image": "PXL_20260525_235435985.png",
+      "requested_mode": "serrated",
+      "status": "ok",
+      "selection": "manual",
+      "selection_reasons": [
+        "fixed_mode_requested_serrated"
+      ],
+      "morphology": "serrated",
+      "checkpoint": "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_serrated.pth"
+    },
+    "PXL_20260525_235442773.png": {
+      "image": "PXL_20260525_235442773.png",
+      "requested_mode": "serrated",
+      "status": "ok",
+      "selection": "manual",
+      "selection_reasons": [
+        "fixed_mode_requested_serrated"
+      ],
+      "morphology": "serrated",
+      "checkpoint": "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_serrated.pth"
+    },
+    "PXL_20260810_235721011.png": {
+      "image": "PXL_20260810_235721011.png",
+      "requested_mode": "serrated",
+      "status": "ok",
+      "selection": "manual",
+      "selection_reasons": [
+        "fixed_mode_requested_serrated"
+      ],
+      "morphology": "serrated",
+      "checkpoint": "D:\\Mega\\GitHub\\Herbivora\\models\\best_unet_shape_serrated.pth"
+    }
+  }
+}

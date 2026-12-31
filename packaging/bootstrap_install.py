@@ -28,6 +28,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 PYTHON_VERSION = "3.12.13"
 PYTHON_STANDALONE_TAG = "20260303"
 WIN_PYTHON_STANDALONE_URLS = (
@@ -116,6 +118,8 @@ def prompt_console_license_acceptance(root: Path) -> bool:
 
 def detect_torch_flavor(forced: str = "auto") -> tuple[str, str]:
     """Return (flavor, human_note). flavor is cpu|cuda|macos."""
+    from torch_device import cuda_index_tag, driver_cuda_version, nvidia_gpu_present
+
     if forced in ("cpu", "cuda"):
         note = f"Forced PyTorch flavor: {forced}"
         return forced, note
@@ -125,18 +129,20 @@ def detect_torch_flavor(forced: str = "auto") -> tuple[str, str]:
         return "macos", "macOS: PyTorch with CPU + Metal (MPS) when available"
 
     if system == "Windows" or system == "Linux":
-        try:
-            r = subprocess.run(
-                ["nvidia-smi"],
-                capture_output=True,
-                text=True,
-                timeout=20,
-                check=False,
+        if nvidia_gpu_present():
+            tag = cuda_index_tag()
+            driver = driver_cuda_version()
+            driver_txt = f"{driver[0]}.{driver[1]}" if driver else "unknown"
+            if tag is None:
+                return (
+                    "cpu",
+                    "NVIDIA GPU detected, but the driver CUDA version is older than 12.6 "
+                    "— installing CPU wheels",
+                )
+            return (
+                "cuda",
+                f"NVIDIA GPU detected (driver CUDA {driver_txt}) — installing {tag} wheels",
             )
-            if r.returncode == 0:
-                return "cuda", "NVIDIA GPU detected — installing CUDA 12.4 wheels"
-        except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
-            pass
         return "cpu", "No NVIDIA GPU detected — installing CPU wheels"
 
     return "cpu", f"Unknown OS {system!r} — installing CPU wheels"
@@ -461,49 +467,13 @@ def ensure_venv(base_python: Path, root: Path, log: LogFn) -> Path:
     return py
 
 def install_torch(py: Path, flavor: str, log: LogFn) -> None:
+    from torch_device import install_torch_for_flavor
+
     log("Upgrading pip …")
     _run([str(py), "-m", "pip", "install", "--upgrade", "pip"], log)
 
-    pip_install = [
-        str(py),
-        "-m",
-        "pip",
-        "install",
-        "--retries",
-        "10",
-        "--timeout",
-        "30",
-    ]
-
     try:
-        if flavor == "cuda":
-            log("Installing PyTorch CUDA 12.4 wheels …")
-            _run(
-                [
-                    *pip_install,
-                    "torch",
-                    "torchvision",
-                    "--index-url",
-                    "https://download.pytorch.org/whl/cu124",
-                ],
-                log,
-            )
-        elif flavor == "macos":
-            log("Installing native PyTorch for macOS (Metal/MPS included) …")
-            log("There is no separate Metal package; the standard macOS wheel provides MPS.")
-            _run([*pip_install, "torch", "torchvision"], log)
-        else:
-            log("Installing PyTorch CPU wheels …")
-            _run(
-                [
-                    *pip_install,
-                    "torch",
-                    "torchvision",
-                    "--index-url",
-                    "https://download.pytorch.org/whl/cpu",
-                ],
-                log,
-            )
+        install_torch_for_flavor(py, flavor, log)
     except RuntimeError:
         if flavor == "macos":
             log("")
@@ -608,6 +578,9 @@ def run_install(
     py = ensure_venv(base, root, log)
     install_torch(py, flavor, log)
     install_requirements(py, root, log)
+    from torch_device import restore_torch_after_requirements
+
+    restore_torch_after_requirements(py, flavor, log)
     if not skip_models:
         download_models(py, root, log)
     verify_torch(py, log)

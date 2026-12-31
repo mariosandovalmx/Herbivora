@@ -48,9 +48,10 @@ rsync -a \
   --exclude '*.lnk' \
   --exclude 'gui_error.log' \
   --exclude 'Herbivora.app' \
-  --exclude 'test_imgs/segmentation' \
-  --exclude 'test_imgs/leaf_roi_preview' \
+  --exclude '/test_imgs*' \
+  --exclude '/sample_runs' \
   "$ROOT/" "$APP/Contents/Resources/payload/"
+python3 "$ROOT/gui/sample_datasets.py" "$APP/Contents/Resources/payload/"
 
 # Full agreement text, generated directly inside the payload so a package build
 # never modifies the maintainer's source checkout.

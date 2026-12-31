@@ -12,6 +12,8 @@ from typing import Callable
 import customtkinter as ctk
 from PIL import Image
 
+from gui.widgets.tooltip import HoverTooltip
+
 from gui.paths import (
     MORPHOLOGY_CHOICES,
     MORPHOLOGY_DESCRIPTIONS,
@@ -21,86 +23,6 @@ from gui.paths import (
 
 _ICON_SIZE = (40, 58)
 _SELECTED_BORDER = ("#1f6aa5", "#3b8ed0")
-
-
-class _ShapeTooltip:
-    """Single shared tooltip for all shape buttons (avoids orphan CTkToplevel windows)."""
-
-    _SHOW_DELAY_MS = 350
-
-    def __init__(self, host: ctk.CTkFrame) -> None:
-        self._host = host
-        self._win: ctk.CTkToplevel | None = None
-        self._after_id: str | None = None
-        self._pending_text = ""
-        self._pending_widget: ctk.CTkButton | None = None
-
-    def attach(self, widget: ctk.CTkButton, text: str) -> None:
-        widget.bind("<Enter>", lambda _e, t=text, w=widget: self._schedule_show(w, t), add="+")
-        widget.bind("<Leave>", self._on_leave, add="+")
-        widget.bind("<Button-1>", self._hide, add="+")
-        widget.bind("<Destroy>", self._hide, add="+")
-
-    def hide_all(self) -> None:
-        self._hide()
-
-    def _schedule_show(self, widget: ctk.CTkButton, text: str) -> None:
-        self._hide()
-        self._pending_widget = widget
-        self._pending_text = text
-        self._after_id = widget.after(self._SHOW_DELAY_MS, self._show)
-
-    def _show(self) -> None:
-        self._after_id = None
-        widget = self._pending_widget
-        text = self._pending_text
-        if widget is None or not text:
-            return
-        try:
-            if not widget.winfo_exists():
-                return
-            x = widget.winfo_rootx() + 10
-            y = widget.winfo_rooty() + widget.winfo_height() + 4
-        except Exception:
-            return
-        self._hide()
-        win = ctk.CTkToplevel(self._host)
-        win.overrideredirect(True)
-        win.transient(self._host.winfo_toplevel())
-        win.attributes("-topmost", True)
-        win.geometry(f"+{x}+{y}")
-        ctk.CTkLabel(
-            win,
-            text=text,
-            fg_color=("gray95", "gray20"),
-            corner_radius=6,
-            wraplength=220,
-            justify="left",
-            padx=8,
-            pady=4,
-        ).pack()
-        self._win = win
-
-    def _on_leave(self, _event=None) -> None:
-        self._hide()
-
-    def _hide(self, _event=None) -> None:
-        if self._after_id is not None:
-            try:
-                self._host.after_cancel(self._after_id)
-            except Exception:
-                pass
-            self._after_id = None
-        win = self._win
-        if win is not None:
-            try:
-                win.withdraw()
-                win.destroy()
-            except Exception:
-                pass
-            self._win = None
-        self._pending_widget = None
-        self._pending_text = ""
 
 
 class ShapeSelector(ctk.CTkFrame):
@@ -117,7 +39,7 @@ class ShapeSelector(ctk.CTkFrame):
         self._selected: str = "auto"
         self._buttons: dict[str, ctk.CTkButton] = {}
         self._images: dict[str, ctk.CTkImage] = {}
-        self._tooltip = _ShapeTooltip(self)
+        self._tooltip = HoverTooltip(self)
 
         for shape in MORPHOLOGY_CHOICES:
             btn = self._build_button(shape)

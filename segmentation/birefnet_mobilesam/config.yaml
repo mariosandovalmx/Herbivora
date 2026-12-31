@@ -1,7 +1,7 @@
 # BiRefNet_lite + MobileSAM leaf segmentation config
 
 # ---- Resolution ----
-output_size: 768
+output_size: 0                      # 0 = original grid; positive = cropped letterbox
 resize_before_segmentation: false   # Strategy A: measure at original res
 segmentation_resolution: 1024       # inference resolution for BiRefNet / MobileSAM
 

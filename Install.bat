@@ -7,7 +7,7 @@ echo   Herbivora - Choose PyTorch build
 echo ============================================
 echo.
 echo   1  CPU   - works everywhere (recommended if unsure)
-echo   2  CUDA  - NVIDIA GPU, faster (needs drivers + CUDA 12.4 wheels)
+echo   2  CUDA  - NVIDIA GPU, faster (needs a recent NVIDIA driver)
 echo.
 echo Or double-click Install_CPU.bat / Install_CUDA.bat next time.
 echo.

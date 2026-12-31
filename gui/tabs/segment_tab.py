@@ -3,17 +3,24 @@
 from __future__ import annotations
 
 from pathlib import Path
-from tkinter import messagebox
+from tkinter import messagebox, simpledialog
 
 import customtkinter as ctk
 
+from gui.calibration import calibration_label, positive_number, read_json
 from gui.paths import (
+    canonical_leaf_id,
+    segmentation_dir,
     BIREFNET_DEFAULTS,
     FASTSAM_PETRI_DEFAULTS,
     PIPELINE_RESOLUTION,
+    SEGMENT_METHOD_GROUPS,
     SEGMENT_METHOD_LABELS,
 )
 from gui.pipeline import (
+    _scale_for_crop,
+    photo_scale_override,
+    scale_json_path,
     after_fastsam_merge,
     build_birefnet_args,
     build_intact_args,
@@ -25,6 +32,7 @@ from gui.pipeline import (
 )
 from gui.image_sources import segment_sources
 from gui.state import ProjectState
+from gui.widgets.grouped_menu import group_dropdown
 from gui.widgets.image_carousel import ImageCarousel
 from gui.widgets.split_pane import SplitPane
 from gui.widgets.info_button import InfoButton
@@ -46,9 +54,11 @@ class SegmentTab(ctk.CTkFrame):
         self._state = state
         self._on_change = on_change
         self._run_cb = None
+        self._review_launcher = None
+        self._review_allowed = lambda: True
         self._low_confidence_stems: list[str] = []
-        self._segmentation_review_stems: list[str] = []
         self._pick_dot_stem: str | None = None
+        self._pick_dot_diameter_mm = None
         self.grid_rowconfigure(0, weight=1)
         self.grid_columnconfigure(0, weight=1)
 
@@ -113,10 +123,11 @@ class SegmentTab(ctk.CTkFrame):
             eraser_source_key="Leaves (white_bg)",
             output_root_provider=lambda: self._state.output_path(),
             show_job_status=True,
+            show_filename=False,
         )
         self._carousel.grid(row=1, column=0, sticky="nsew")
         self._carousel.set_pick_dot_callback(self._on_pick_dot_picked)
-        self._carousel.set_point_click_callback(self._on_interactive_point_click)
+        self._carousel.set_point_click_callback(None)
         self._carousel.set_image_changed_callback(self._on_carousel_image_changed)
         self._carousel.set_source_changed_callback(self._on_carousel_source_changed)
 
@@ -145,6 +156,14 @@ class SegmentTab(ctk.CTkFrame):
             command=self._on_delete_photo,
         ).grid(row=0, column=1, sticky="ew", padx=(4, 0))
 
+        scale_bar = ctk.CTkFrame(right_panel)
+        scale_bar.grid(row=3, column=0, sticky="ew", padx=8, pady=(0, 8))
+        self._photo_scale_status = ctk.CTkLabel(scale_bar, text="", anchor="w", wraplength=560)
+        self._photo_scale_status.pack(fill="x", padx=6)
+        self._correct_scale_btn = ctk.CTkButton(
+            scale_bar, text="Correct scale", command=self._on_adjust_blue_dot, width=120,
+        )
+
         split.set_left(scroll)
         split.set_right(right_panel)
 
@@ -158,30 +177,34 @@ class SegmentTab(ctk.CTkFrame):
         self._segmentation_method = ctk.CTkComboBox(
             row_method,
             values=[
-                "A. BiRefNet + MobileSAM [RECOMMENDED]",
-                "B. Otsu + LAB [FAST]",
-                "C. Interactive segmentation",
+                SEGMENT_METHOD_LABELS[key] for keys in SEGMENT_METHOD_GROUPS.values() for key in keys
             ],
             command=self._on_method_change,
             width=270,
         )
-        self._segmentation_method.set("A. BiRefNet + MobileSAM [RECOMMENDED]")
+        self._segmentation_method.set("BiRefNet + MobileSAM [RECOMMENDED]")
+        group_dropdown(self._segmentation_method, {
+            title: [SEGMENT_METHOD_LABELS[key] for key in keys] for title, keys in SEGMENT_METHOD_GROUPS.items()
+        })
         self._segmentation_method.pack(side="left", padx=8)
         InfoButton(
             row_method,
             title="Segmentation method",
             message=(
-                "A. BiRefNet + MobileSAM [Default]: Highest edge precision for serrated/lobed leaves. "
+                "AUTO\n\n"
+                "BiRefNet + MobileSAM [Default]: Highest edge precision for serrated/lobed leaves. "
                 "Detects blue reference dot automatically for mm² calibration. Requires GPU + internet (first run downloads models ~200 MB).\n\n"
-                "B. Otsu + LAB [FAST]: Classical computer-vision method. "
+                "Otsu + LAB [FAST]: Classical computer-vision method. "
                 "No GPU or model download required. Best for clean white-background photos of intact green leaves.\n\n"
-                "C. Interactive segmentation: Click each leaf to preview selection (light-blue mask).\n"
-                "  Each click selects only the object under the cursor (one leaf per click).\n"
-                "  Use the Leaf / Scale buttons next to Clear selections to choose the click tool.\n"
-                "  • Leaf: click each green leaf.\n"
-                "  • Scale: click the blue reference circle.\n"
-                "  • Only leaf: no scale — results in % damage only.\n"
-                "  • Leaf + scale: enables mm²/cm² analysis.\n\n"
+                "MobileSAM automatic: Segments one leaf per photo without clicks. MobileSAM and the paper "
+                "color keep small holes open and keep necrotic tissue. BiRefNet runs only when a photo needs a "
+                "second check. Best for one leaf on plain paper. Check the photos marked Review, and correct them "
+                "with Re-analyze this photo and Interactive segmentation.\n\n"
+                "MANUAL\n\n"
+                "Interactive segmentation: Open the MobileSAM review window, mark foreground and "
+                "background points, and approve masks before processing.\n\n"
+                "Press Run segmentation to review the photos in the Project input folder. "
+                "In the reviewer, select Only Leaf or Leaf + Scale before accepting.\n\n"
                 "Multi-leaf photos: enable 'Multiple leaves per photo' on the Project tab "
                 "— uses Interactive segmentation only. Click each separated leaf one by one "
                 "with the Leaf tool; use Scale for the blue reference dot."
@@ -199,11 +222,12 @@ class SegmentTab(ctk.CTkFrame):
         self._interactive_frame = ctk.CTkFrame(scroll, fg_color=("gray92", "gray18"))
         self._interactive_frame.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         self._interactive_frame.grid_columnconfigure(0, weight=1)
-        ctk.CTkLabel(
+        self._multi_mode_label = ctk.CTkLabel(
             self._interactive_frame,
             text="Interactive click mode:",
             font=ctk.CTkFont(weight="bold"),
-        ).grid(row=0, column=0, sticky="w", padx=10, pady=(8, 2))
+        )
+        self._multi_mode_label.grid(row=0, column=0, sticky="w", padx=10, pady=(8, 2))
         mode_row = ctk.CTkFrame(self._interactive_frame, fg_color="transparent")
         mode_row.grid(row=1, column=0, sticky="w", padx=10, pady=(0, 8))
         self._cb_only_leaf = ctk.CTkCheckBox(
@@ -225,9 +249,10 @@ class SegmentTab(ctk.CTkFrame):
                 "Only leaf: click once on the leaf. No scale reference — results in % damage only.\n\n"
                 "Leaf + scale: use the Leaf / Scale buttons next to Clear selections. "
                 "Leaf: click each green leaf. Scale: click the blue reference circle. "
-                "This also enables the Project 'Scale reference' setting for mm²/cm² analysis."
+                "Set the reference diameter for the batch in Project."
             ),
         ).pack(side="left", padx=8)
+        self._multi_mode_row = mode_row
         self._interactive_frame.grid_remove()
 
         ctk.CTkLabel(
@@ -268,17 +293,20 @@ class SegmentTab(ctk.CTkFrame):
             justify="left",
         ).grid(row=6, column=0, sticky="w", pady=8)
 
-        ctk.CTkButton(
+        self._run_button = ctk.CTkButton(
             scroll,
             text="Run segmentation",
             height=40,
             font=ctk.CTkFont(weight="bold"),
             command=self._on_run,
-        ).grid(row=7, column=0, sticky="ew", pady=(16, 4))
+        )
+        self._run_button.grid(row=7, column=0, sticky="ew", pady=(16, 4))
 
         self._reanalyze_cb = None
         self._interactive_finalize_cb = None
-        self._reanalyze_temp_dirs: list[Path] = []
+        self._photo_replacement = None
+        self._replacement_reviewer = None
+        self._replacement_dialog = None
         self._interactive_busy = False
         self._was_interactive = False
         self._multi_leaf_lock_active = False
@@ -308,11 +336,18 @@ class SegmentTab(ctk.CTkFrame):
         self._apply_interactive_ui()
 
     def cleanup_reanalyze_temp(self) -> None:
-        import shutil
-        for d in self._reanalyze_temp_dirs:
-            if d and d.is_dir():
-                shutil.rmtree(d, ignore_errors=True)
-        self._reanalyze_temp_dirs = []
+        if self._photo_replacement is not None:
+            self._photo_replacement.close()
+            self._photo_replacement = None
+
+    def finish_reanalysis(self):
+        replacement = self._photo_replacement
+        crop = replacement.publish(self._replacement_method)
+        output = self._state.output_path()
+        if output is not None and output.resolve() == replacement.output:
+            self.refresh_preview(show_results=True)
+            self._carousel.select_path(crop)
+        return crop
 
     def _find_source_file(self, input_dir: "Path", stem: str) -> "Path | None":
         from gui.paths import VALID_EXT
@@ -322,32 +357,110 @@ class SegmentTab(ctk.CTkFrame):
         return None
 
     def _on_reanalyze_click(self) -> None:
-        from pathlib import Path
-        from gui.paths import canonical_leaf_id
-        if not self._reanalyze_cb:
+        if not self._reanalyze_cb or not self._review_allowed() or self._photo_replacement is not None:
+            return
+        if self._replacement_dialog is not None and self._replacement_dialog.winfo_exists():
+            self._replacement_dialog.lift()
             return
         current = self._carousel.current_path
-        if current is None:
-            messagebox.showwarning("No image", "No image is currently displayed in the viewer.")
+        output, input_dir = self._state.output_path(), self._state.input_path()
+        if current is None or output is None or input_dir is None:
+            messagebox.showwarning("Re-analyze this photo", "Select a photo in a configured project.")
             return
-        stem = current.stem
-        if stem.endswith("_mask"):
-            stem = stem[:-5]
-        stem = canonical_leaf_id(stem)  # strip _white_bg suffix regardless of method
-        input_dir = Path(self._state.input_dir) if self._state.input_dir else None
-        if not input_dir or not input_dir.is_dir():
-            messagebox.showerror("Input folder not set", "Configure the input folder in tab 1 first.")
+        source, _, _ = self._photo_scale_context(current)
+        if source is None:
+            from gui.paths import list_images
+            from segmentation.leafsnap_review import project_photo_id
+
+            leaf_id = canonical_leaf_id(current.stem.removesuffix("_mask"))
+            for kind in ("lab", "field"):
+                group = input_dir / kind
+                if group.is_dir():
+                    for species in group.iterdir():
+                        source = next((path for path in list_images(species)
+                                       if project_photo_id(path.relative_to(input_dir).as_posix()) == leaf_id), None)
+                        if source:
+                            break
+                    if source:
+                        break
+        if source is None or not source.is_file():
+            messagebox.showerror("Re-analyze this photo", f"Could not locate the original for {current.name}.")
             return
-        source_file = self._find_source_file(input_dir, stem)
-        if source_file is None:
-            messagebox.showerror(
-                "Source not found",
-                f"Could not find original image '{stem}' in:\n{input_dir}",
-            )
+        if current.parent.name == "white_bg" and current.resolve().is_relative_to(segmentation_dir(output).resolve()):
+            target = current
+        else:
+            from gui.paths import list_images, white_bg_dir
+
+            leaf_id = source.stem if current == source else canonical_leaf_id(current.stem.removesuffix("_mask"))
+            folder = (current.parent.parent / "white_bg"
+                      if current.parent.name == "masks" and current.resolve().is_relative_to(segmentation_dir(output).resolve())
+                      else white_bg_dir(output))
+            matches = [path for path in list_images(folder) if canonical_leaf_id(path.stem) == leaf_id]
+            if len(matches) > 1:
+                messagebox.showwarning("Re-analyze this photo", "Select the specific image in Leaves (white_bg).")
+                return
+            if not matches:
+                messagebox.showinfo("Re-analyze this photo", "This photo has no saved segmentation to replace.")
+                return
+            target = matches[0]
+        self._choose_replacement_method(source, output, target)
+
+    def _choose_replacement_method(self, source, output, target):
+        groups = {title: {SEGMENT_METHOD_LABELS[key].split(" [")[0]: key for key in keys}
+                  for title, keys in SEGMENT_METHOD_GROUPS.items()}
+        labels = {label: key for members in groups.values() for label, key in members.items()}
+        dialog = self._replacement_dialog = ctk.CTkToplevel(self.winfo_toplevel())
+        dialog.title("Re-analyze this photo")
+        dialog.geometry("425x175")
+        dialog.resizable(False, False)
+        dialog.transient(self.winfo_toplevel())
+        ctk.CTkLabel(dialog, text=source.name, wraplength=390).pack(padx=14, pady=(12, 4))
+        method = ctk.CTkOptionMenu(dialog, values=list(labels), width=310)
+        group_dropdown(method, {title: list(members) for title, members in groups.items()})
+        method.set(SEGMENT_METHOD_LABELS[self._state.validate_segmentation_method()].split(" [")[0])
+        method.pack(pady=6)
+        actions = ctk.CTkFrame(dialog, fg_color="transparent")
+        actions.pack(pady=8)
+
+        def apply():
+            selected = labels[method.get()]
+            dialog.destroy()
+            self._start_photo_replacement(source, output, target, selected)
+
+        ctk.CTkButton(actions, text="Cancel", width=100, command=dialog.destroy).pack(side="left", padx=5)
+        ctk.CTkButton(actions, text="Apply to this photo", command=apply).pack(side="left", padx=5)
+        dialog.bind("<Escape>", lambda _event: dialog.destroy())
+        dialog.bind("<Map>", lambda event: dialog.grab_set() if event.widget is dialog else None)
+
+    def _start_photo_replacement(self, source, output, target, method):
+        from dataclasses import replace
+        from gui.photo_replacement import PhotoReplacement
+        from gui.project_review import ReviewLauncher
+
+        if self._review_launcher and self._review_launcher.active:
+            self._review_launcher.window.lift()
             return
-        steps = self.build_reanalyze_steps(source_file)
-        if steps:
-            self._reanalyze_cb(steps)
+        if not self._review_allowed() or self._photo_replacement is not None:
+            return
+        try:
+            replacement = self._photo_replacement = PhotoReplacement(source, output, target, self._state.input_path())
+            self._replacement_method = method
+            if method == "interactive_mobilesam":
+                defaults = self._mobile_scale_defaults(source.name)
+                self._replacement_reviewer = ReviewLauncher(
+                    self.winfo_toplevel(), lambda _has_scale: self.finish_reanalysis(),
+                    self.cleanup_reanalyze_temp,
+                )
+                self._replacement_reviewer.open_project(
+                    replacement.input, replacement.staged_output, self._state.mobilesam_model, defaults[1],
+                    photo_name=replacement.staged_source.name, scale_defaults=lambda _name: defaults,
+                )
+                return
+            state = replace(self._state, input_dir=str(replacement.input), output_dir=str(replacement.staged_output))
+            self._reanalyze_cb(method, replacement, state)
+        except (OSError, ValueError) as exc:
+            self.cleanup_reanalyze_temp()
+            messagebox.showerror("Re-analyze this photo", str(exc))
 
     def _on_delete_photo(self) -> None:
         from gui.paths import mask_path_for_white_bg, work_white_bg_copy
@@ -369,77 +482,6 @@ class SegmentTab(ctk.CTkFrame):
             mask_path_for_white_bg(current, out_root).unlink(missing_ok=True)
             work_white_bg_copy(out_root, current.name).unlink(missing_ok=True)
         self._carousel.refresh()
-
-    def build_reanalyze_steps(self, source_file: "Path") -> list:
-        import shutil, tempfile
-        from pathlib import Path
-        from gui.paths import segmentation_dir, BIREFNET_DEFAULTS
-        from gui.pipeline import script_path
-        self.cleanup_reanalyze_temp()
-        temp_dir = Path(tempfile.mkdtemp(prefix="herbivory_reanalyze_"))
-        shutil.copy2(source_file, temp_dir / source_file.name)
-        self._reanalyze_temp_dirs = [temp_dir]
-        out_root = self._state.output_path()
-        if out_root is None:
-            self.cleanup_reanalyze_temp()
-            return []
-        seg_out = segmentation_dir(out_root)
-
-        # Remove all outputs for this stem (both naming variants) so only the new
-        # method's files remain — covers both plain and _white_bg suffixed names.
-        from gui.paths import white_bg_dir, masks_dir, analyzed_dir, leaf_roi_preview_dir, unlink_analyzed_artifacts
-        _stem = source_file.stem
-        _variants = [_stem, f"{_stem}_white_bg"]
-        for _f in [
-            white_bg_dir(out_root) / f"{_stem}.png",
-            white_bg_dir(out_root) / f"{_stem}_white_bg.png",
-            masks_dir(out_root) / f"{_stem}_mask.png",
-            seg_out / "metadata" / f"{_stem}.json",
-        ]:
-            _f.unlink(missing_ok=True)
-        # Delete prior analysis images for both stem variants so the carousel only
-        # shows the result from the newly selected method.
-        _analyzed = analyzed_dir(out_root)
-        for _v in _variants:
-            unlink_analyzed_artifacts(_analyzed, _v)
-        # Delete leaf_roi_preview files so stale contour masks don't carry over.
-        _preview = leaf_roi_preview_dir(out_root)
-        for _sub in ("masks", "overlays"):
-            _subdir = _preview / _sub
-            if _subdir.is_dir():
-                for _v in _variants:
-                    for _pf in _subdir.glob(f"{_v}*"):
-                        _pf.unlink(missing_ok=True)
-
-        method = self._state.validate_segmentation_method()
-        if method == "intact":
-            return [(
-                f"Re-analyze: Intact Leaves ({source_file.name})",
-                script_path("segmentation/segment_intact.py"),
-                ["--input", str(temp_dir), "--output", str(seg_out),
-                 "--sat-min", "20", "--close-k", "7", "--preview", "0"],
-            )]
-        if method in ("birefnet_mobilesam", "interactive_mobilesam"):
-            from gui.pipeline import build_birefnet_args
-            args = build_birefnet_args(self._state, input_override=temp_dir)
-            label = (
-                "Interactive segmentation"
-                if method == "interactive_mobilesam"
-                else "BiRefNet + MobileSAM"
-            )
-            return [(
-                f"Re-analyze: {label} ({source_file.name})",
-                script_path("segmentation/birefnet_mobilesam/run_pipeline.py"),
-                args,
-            )]
-        messagebox.showwarning(
-            "Method not supported",
-            "Single-photo re-analyze is only available for BiRefNet + MobileSAM, "
-            "Interactive segmentation, and Intact Leaves.\n\n"
-            "For FastSAM, use 'Run segmentation' on all images.",
-        )
-        self.cleanup_reanalyze_temp()
-        return []
 
     def _is_multi_leaf_mode(self) -> bool:
         return bool(getattr(self._state, "multi_leaf_photos", False))
@@ -465,7 +507,7 @@ class SegmentTab(ctk.CTkFrame):
             self._apply_interactive_ui()
         else:
             self._segmentation_method.configure(
-                values=list(SEGMENT_METHOD_LABELS.values()),
+                values=[SEGMENT_METHOD_LABELS[key] for keys in SEGMENT_METHOD_GROUPS.values() for key in keys],
                 state="normal",
             )
             if was_multi:
@@ -501,10 +543,13 @@ class SegmentTab(ctk.CTkFrame):
         session.ensure_photo_circle(source, known_diameter_mm=known_mm)
 
     def _on_carousel_image_changed(self, path: Path | None) -> None:
-        """Restore MobileSAM preview + scale circle only on Input photos."""
-        if not self._is_interactive_method():
+        """Restore MobileSAM preview and show the current photo's calibration."""
+        original, meta, override = self._refresh_photo_scale(path)
+        if not self._is_interactive_method() or not self._is_multi_leaf_mode():
             self._carousel.clear_preview_mask()
             self._carousel.clear_scale_circle()
+            if original and original == path and not self._pick_dot_stem:
+                self._show_photo_circle(override, meta)
             return
         # Results / masks view: never show the light-blue SAM overlay
         if self._carousel.current_source_key != "Input photos":
@@ -531,7 +576,7 @@ class SegmentTab(ctk.CTkFrame):
         self._update_interactive_banner()
 
     def _apply_scale_circle_overlay(self, path: Path | None) -> None:
-        if not self._state.remove_blue and not self._is_leaf_scale_mode():
+        if not self._state.reports_physical_area() and not self._is_leaf_scale_mode():
             self._carousel.clear_scale_circle()
             return
         from gui.interactive_sam_session import get_session
@@ -600,6 +645,8 @@ class SegmentTab(ctk.CTkFrame):
         if self._is_interactive_method():
             from gui.interactive_sam_session import get_session
 
+            if not get_session().mobilesam_ready:
+                self._ensure_interactive_models_async()
             self._carousel.enable_point_click_mode(
                 get_session().mobilesam_ready and not self._interactive_busy
             )
@@ -638,9 +685,7 @@ class SegmentTab(ctk.CTkFrame):
         self._set_interactive_checkboxes(mode)
         self._state.interactive_click_mode = mode
         use_scale = mode == "leaf_scale"
-        self._state.remove_blue = use_scale
         if not use_scale:
-            self._state.report_area_cm2 = False
             self._carousel.clear_scale_circle()
             if getattr(self, "_click_tool", "leaf") == "scale":
                 self._click_tool = "leaf"
@@ -653,6 +698,12 @@ class SegmentTab(ctk.CTkFrame):
 
     def _update_interactive_mode_panel(self) -> None:
         if self._is_interactive_method():
+            if self._is_multi_leaf_mode():
+                self._multi_mode_label.grid()
+                self._multi_mode_row.grid()
+            else:
+                self._multi_mode_label.grid_remove()
+                self._multi_mode_row.grid_remove()
             self._set_interactive_checkboxes(self._interactive_click_mode())
             self._interactive_frame.grid(row=2, column=0, sticky="ew", pady=(8, 0))
         else:
@@ -693,10 +744,14 @@ class SegmentTab(ctk.CTkFrame):
         threading.Thread(target=worker, daemon=True).start()
 
     def _on_mobilesam_loaded(self) -> None:
+        if not (self._is_interactive_method() and self._is_multi_leaf_mode()):
+            return
         self._update_interactive_banner()
         self._carousel.enable_point_click_mode(True)
 
     def _on_mobilesam_load_failed(self, err: str) -> None:
+        if not (self._is_interactive_method() and self._is_multi_leaf_mode()):
+            return
         messagebox.showerror("MobileSAM load failed", err)
         self._warn_label.configure(text=f"MobileSAM failed to load: {err}")
         self._mark_scale_btn.grid_remove()
@@ -720,9 +775,11 @@ class SegmentTab(ctk.CTkFrame):
         )
         self._mark_scale_btn.grid_remove()
         if not ready:
-            self._warn_label.configure(text="Loading MobileSAM… please wait.")
-            self._set_click_tools_visible(True, enabled=False)
-            self._warn_btn.configure(text="…", state="disabled")
+            loading = session.is_loading_sam
+            self._warn_label.configure(text="Loading MobileSAM… please wait." if loading else
+                                       "Run segmentation opens the review window.")
+            self._set_click_tools_visible(True, enabled=not loading)
+            self._warn_btn.grid_remove()
         elif multi:
             path = self._carousel.current_path
             stem_n = len(session.leaves_for_stem(path.stem)) if path else 0
@@ -783,6 +840,7 @@ class SegmentTab(ctk.CTkFrame):
             )
             self._set_click_tools_visible(True, enabled=True)
         if ready:
+            self._warn_btn.grid()
             if multi:
                 pass  # warn_btn configured in multi branch above
             else:
@@ -872,7 +930,7 @@ class SegmentTab(ctk.CTkFrame):
     def _on_interactive_point_click(self, x: float, y: float) -> None:
         if self._interactive_busy:
             return
-        if not self._is_interactive_method():
+        if not (self._is_interactive_method() and self._is_multi_leaf_mode()):
             return
 
         # Scale tool (or legacy Mark-scale): route click to MobileSAM circle fit
@@ -1065,6 +1123,8 @@ class SegmentTab(ctk.CTkFrame):
 
     def _on_interactive_preview_done(self, sel, err: str | None) -> None:
         self._interactive_busy = False
+        if not (self._is_interactive_method() and self._is_multi_leaf_mode()):
+            return
         self._carousel.enable_point_click_mode(True)
         if err:
             messagebox.showerror("MobileSAM error", err)
@@ -1103,10 +1163,10 @@ class SegmentTab(ctk.CTkFrame):
             "seg_resolution": int(self._state.birefnet_seg_resolution),
             "output_size": int(self._state.segmentation_output_size()),
             "agreement_threshold": float(self._state.birefnet_agreement_threshold),
-            "remove_blue": bool(self._state.remove_blue),
+            "remove_blue": self._is_leaf_scale_mode(),
         }
 
-    def collect_birefnet_batch_kwargs(self, input_override: Path | None = None) -> dict:
+    def collect_birefnet_batch_kwargs(self, input_override: Path | None = None, *, multi: bool = False) -> dict:
         """State snapshot for in-process BiRefNet + MobileSAM (method A)."""
         self.sync_to_state()
         out = self._state.output_path()
@@ -1119,9 +1179,9 @@ class SegmentTab(ctk.CTkFrame):
             "known_diameter_mm": float(self._state.birefnet_known_diameter_mm),
             "hybrid_mode": str(self._state.birefnet_hybrid_mode),
             "seg_resolution": int(self._state.birefnet_seg_resolution),
-            "output_size": int(self._state.segmentation_output_size()),
+            "output_size": self._state.segmentation_output_size() if multi else 0,
             "agreement_threshold": float(self._state.birefnet_agreement_threshold),
-            "remove_blue": bool(self._state.remove_blue),
+            "remove_blue": self._state.reports_physical_area(),
             "mobilesam_weights": self._state.mobilesam_model or None,
         }
 
@@ -1131,6 +1191,8 @@ class SegmentTab(ctk.CTkFrame):
         from gui.interactive_sam_session import get_session
 
         session = get_session()
+        if not self._is_birefnet_method():
+            return
         if session.birefnet_ready and session.mobilesam_ready:
             return
         if session.is_loading_sam or session.is_loading_birefnet:
@@ -1327,6 +1389,9 @@ class SegmentTab(ctk.CTkFrame):
     def _is_intact_method(self) -> bool:
         return "otsu" in self._segmentation_method.get().lower()
 
+    def _is_automatic_method(self) -> bool:
+        return "automatic" in self._segmentation_method.get().lower()
+
     def _is_interactive_method(self) -> bool:
         # Combobox only — avoids keeping the Interactive panel visible after
         # switching away while state still says interactive_mobilesam.
@@ -1343,7 +1408,7 @@ class SegmentTab(ctk.CTkFrame):
 
     def _update_advanced_panels(self) -> None:
         self._update_interactive_mode_panel()
-        if self._is_intact_method():
+        if self._is_intact_method() or self._is_interactive_method() or self._is_automatic_method():
             self._adv_toggle.configure(state="disabled")
             self._birefnet_frame.grid_remove()
             return
@@ -1359,6 +1424,65 @@ class SegmentTab(ctk.CTkFrame):
     def set_run_callback(self, cb) -> None:
         self._run_cb = cb
 
+    def set_run_enabled(self, enabled: bool) -> None:
+        self._run_button.configure(state="normal" if enabled else "disabled")
+
+    def set_review_guard(self, allowed) -> None:
+        self._review_allowed = allowed
+
+    def _open_review(self, *, photo_name=None) -> None:
+        if self._replacement_reviewer and self._replacement_reviewer.active:
+            self._replacement_reviewer.window.lift()
+            return
+        if not self._review_allowed() or self._interactive_busy:
+            messagebox.showinfo("Interactive Segmentation", "Wait for the current job to finish.",
+                                parent=self.winfo_toplevel())
+            return
+        if self._review_launcher is None:
+            from gui.project_review import ReviewLauncher
+
+            self._review_launcher = ReviewLauncher(
+                self.winfo_toplevel(), self._review_published, self._review_closed,
+            )
+        self._review_launcher.open_project(
+            self._state.input_path(), self._state.output_path(), self._state.mobilesam_model,
+            self._state.birefnet_known_diameter_mm, photo_name=photo_name,
+            scale_defaults=self._mobile_scale_defaults,
+        )
+
+    def _mobile_scale_defaults(self, photo_name):
+        out = self._state.output_path()
+        override = photo_scale_override(out, Path(photo_name).stem) if out is not None else {}
+        mode = self._state.batch_scale_mode()
+        if mode == "none" or override.get("method") == "no_scale":
+            choice = "leaf"
+        elif override or mode == "blue":
+            choice = "scale"
+        elif mode == "mixed":
+            meta = read_json(segmentation_dir(out) / "metadata" / f"{Path(photo_name).stem}.json") if out else {}
+            choice = "scale" if (meta.get("circle") or {}).get("found") else ""
+        else:
+            choice = "leaf"
+        diameter = positive_number(override.get("known_diameter_mm")) or self._state.birefnet_known_diameter_mm
+        return choice, diameter
+
+    def _review_published(self, has_scale=False) -> None:
+        self.refresh_preview(show_results=True)
+        viewer = self._review_launcher.review
+        if viewer and viewer.single:
+            self._carousel.select_path(viewer.session.final / viewer.session.output_names(viewer.photo)[0])
+        self._on_change()
+
+    def _review_closed(self) -> None:
+        if self._carousel.current_source_key != "Input photos":
+            self._carousel.enable_point_click_mode(False)
+            return
+        self._apply_interactive_ui()
+
+    def close_review(self) -> bool:
+        return all(launcher is None or launcher.close() for launcher in
+                   (self._replacement_reviewer, self._review_launcher))
+
     def _on_method_change(self, _val=None) -> None:
         # Sync method first so UI helpers see the new selection
         self.sync_to_state()
@@ -1368,9 +1492,6 @@ class SegmentTab(ctk.CTkFrame):
         if self._is_interactive_method():
             mode = self._interactive_click_mode()
             self._state.interactive_click_mode = mode
-            self._state.remove_blue = mode == "leaf_scale"
-            if not self._state.remove_blue:
-                self._state.report_area_cm2 = False
             self._set_interactive_checkboxes(mode)
             self._on_change()
         self.refresh_preview()
@@ -1397,9 +1518,20 @@ class SegmentTab(ctk.CTkFrame):
             return
         self._update_interactive_mode_panel()
         interactive = self._is_interactive_method()
+        self._carousel.set_point_click_callback(
+            self._on_interactive_point_click if interactive and self._is_multi_leaf_mode() else None
+        )
+        if interactive and not self._is_multi_leaf_mode():
+            self._carousel.enable_point_click_mode(False)
+            self._carousel.clear_preview_mask()
+            self._set_click_tools_visible(False)
+            self._mark_scale_btn.grid_remove()
+            self._warn_banner.grid_remove()
+            return
         if interactive:
-            if not self._was_interactive:
-                self._ensure_interactive_models_async()
+            if self._review_launcher is not None and self._review_launcher.active:
+                self._carousel.enable_point_click_mode(False)
+                return
             self._was_interactive = True
             self._update_interactive_banner()
             from gui.interactive_sam_session import get_session
@@ -1413,8 +1545,8 @@ class SegmentTab(ctk.CTkFrame):
             if self._was_interactive:
                 from gui.interactive_sam_session import get_session, reset_session
 
-                # Method A reuses the same in-GUI models — keep them warm.
-                if self._state.validate_segmentation_method() == "birefnet_mobilesam":
+                # Methods A and D reuse the same in-GUI models — keep them warm.
+                if self._state.validate_segmentation_method() in ("birefnet_mobilesam", "mobilesam_auto"):
                     get_session().clear_selections()
                 else:
                     reset_session(release_models=True)
@@ -1492,9 +1624,10 @@ class SegmentTab(ctk.CTkFrame):
         elif interactive:
             default_key = "Input photos"
         else:
-            default_key = None
+            output = self._state.output_path()
+            default_key = "Leaves (white_bg)" if output and segmentation_dir(output).exists() else "Input photos"
         self._carousel.set_sources(
-            segment_sources(self._state, include_input=interactive),
+            segment_sources(self._state, include_input=True),
             default_key=default_key,
         )
         self._update_low_confidence_banner()
@@ -1508,7 +1641,8 @@ class SegmentTab(ctk.CTkFrame):
         self._carousel.clear_preview_mask()
         self._carousel.clear_scale_circle()
         self._carousel.enable_point_click_mode(False)
-        if not self._is_interactive_method():
+        if not self._is_interactive_method() or not self._is_multi_leaf_mode():
+            self._apply_interactive_ui()
             return
         from gui.interactive_sam_session import get_session
 
@@ -1564,7 +1698,6 @@ class SegmentTab(ctk.CTkFrame):
         from gui.pipeline import has_circle_override
 
         self._low_confidence_stems = []
-        self._segmentation_review_stems = []
         out_root = self._state.output_path()
         if out_root is not None:
             meta_dir = segmentation_dir(out_root) / "metadata"
@@ -1575,10 +1708,7 @@ class SegmentTab(ctk.CTkFrame):
                     except (OSError, json.JSONDecodeError):
                         continue
                     stem = meta.get("image_id", mf.stem)
-                    segmentation = meta.get("segmentation") or {}
-                    if segmentation.get("review_required") or segmentation.get("low_confidence"):
-                        self._segmentation_review_stems.append(stem)
-                    if not self._state.remove_blue or has_circle_override(out_root, stem):
+                    if not self._state.reports_physical_area() or has_circle_override(out_root, stem):
                         continue
                     circle = meta.get("circle")
                     if circle is None:
@@ -1599,38 +1729,79 @@ class SegmentTab(ctk.CTkFrame):
         if self._low_confidence_stems:
             n = len(self._low_confidence_stems)
             notes.append(f"Blue dot detection uncertain in {n} image(s) — scale may be wrong.")
-        if self._segmentation_review_stems:
-            n = len(self._segmentation_review_stems)
-            notes.append(f"Segmentation needs review in {n} image(s).")
         if not notes:
             self._warn_banner.grid_remove()
             return
         self._warn_label.configure(text=" ".join(notes))
-        if self._low_confidence_stems:
-            self._warn_btn.configure(
-                text="Adjust blue dot", command=self._on_adjust_blue_dot, state="normal"
-            )
-        else:
-            self._warn_btn.configure(text="Review", state="disabled")
+        self._warn_btn.configure(text="Review", state="disabled")
         self._warn_banner.grid()
 
+    def _photo_scale_context(self, path):
+        output, input_dir = self._state.output_path(), self._state.input_path()
+        if path is None or output is None or input_dir is None:
+            return None, {}, {}
+        stem = path.stem if path.parent == input_dir else canonical_leaf_id(path.stem.removesuffix("_mask"))
+        meta = read_json(segmentation_dir(output) / "metadata" / f"{stem}.json")
+        source_name = meta.get("source_image_name")
+        source = path if path.parent == input_dir else (
+            self._find_source_file(input_dir, Path(source_name).stem if source_name else stem)
+        )
+        if source is None and "_leaf_" in stem:
+            source = self._find_source_file(input_dir, stem.rsplit("_leaf_", 1)[0])
+        override = photo_scale_override(output, source.stem) if source else {}
+        return source, meta, override
+
+    def _refresh_photo_scale(self, path):
+        source, meta, override = self._photo_scale_context(path)
+        if not hasattr(self, "_photo_scale_status"):
+            return source, meta, override
+        record = _scale_for_crop(self._state, meta, override) if source else {}
+        if source and not override and path != source and record.get("calibration_status") in {"review", "failed", "invalid", "not_detected"}:
+            saved = read_json(scale_json_path(self._state.output_path())).get(path.name, {})
+            if (isinstance(saved, dict) and saved.get("calibration_source") == "original_photo"
+                    and saved.get("calibration_diameter_mm") == self._state.birefnet_known_diameter_mm):
+                record = saved
+        if source:
+            scale_status = f"{source.name} · {calibration_label(record)}"
+        else:
+            scale_status = path.name if path else "Select a photo to review its scale."
+        self._photo_scale_status.configure(text=scale_status)
+        if self._state.batch_scale_mode() == "blue":
+            self._correct_scale_btn.pack(side="left", padx=4, pady=4)
+            self._correct_scale_btn.configure(state="normal" if source and not self._pick_dot_stem else "disabled")
+        else:
+            self._correct_scale_btn.pack_forget()
+        return source, meta, override
+
+    def _show_photo_circle(self, override, meta):
+        if override.get("method") == "no_scale" or self._state.batch_scale_mode() == "none":
+            return
+        circle = override or meta.get("circle") or {}
+        center = circle.get("center_px") or circle.get("center")
+        diameter = positive_number(circle.get("diameter_px"))
+        if center and diameter:
+            basis = [1.0, 1.0] if override else meta.get("pre_ratio", [1.0, 1.0])
+            if len(basis) >= 2 and basis[0] > 0 and basis[1] > 0:
+                self._carousel.set_scale_circle(center[0] / basis[0], center[1] / basis[1], diameter / basis[0])
+
     def _on_adjust_blue_dot(self) -> None:
-        if not self._state.remove_blue:
+        if self._state.batch_scale_mode() != "blue":
             return
-        if not self._low_confidence_stems:
+        current = self._carousel.current_path
+        source_file, _, override = self._photo_scale_context(current)
+        if source_file is None or not self._review_allowed() or self._pick_dot_stem:
             return
-        stem = self._low_confidence_stems[0]
-        out_root = self._state.output_path()
-        input_dir = Path(self._state.input_dir) if self._state.input_dir else None
-        if out_root is None or not input_dir or not input_dir.is_dir():
-            messagebox.showerror("Input/output not set", "Configure the input and output folders first.")
+        value = simpledialog.askfloat(
+            "Circle diameter", "Real diameter of the reference circle in millimeters",
+            initialvalue=override.get("known_diameter_mm") or self._state.birefnet_known_diameter_mm,
+            minvalue=0.001, parent=self.winfo_toplevel(),
+        )
+        if positive_number(value) is None:
             return
-        source_file = self._find_source_file(input_dir, stem)
-        if source_file is None:
-            messagebox.showerror(
-                "Source not found", f"Could not find original image '{stem}' in:\n{input_dir}"
-            )
-            return
+        self._pick_dot_diameter_mm = value
+        self._pick_dot_return = current
+        self._pick_dot_source_key = self._carousel.current_source_key
+        stem = source_file.stem
         self._pick_dot_stem = stem
         self._pick_dot_interactive = False
         self._carousel.set_paths([source_file], empty_message="")
@@ -1649,8 +1820,13 @@ class SegmentTab(ctk.CTkFrame):
         self._pick_dot_interactive = False
         self._scale_click_from_button = False
         self._mark_scale_btn.configure(text="Mark scale", command=self._on_mark_scale_circle)
-        self.refresh_preview()
-        self._apply_interactive_ui()
+        self._restore_scale_view()
+
+    def _restore_scale_view(self):
+        self.refresh_preview(show_results=self._pick_dot_source_key == "Leaves (white_bg)")
+        self._carousel.select_source(self._pick_dot_source_key)
+        if self._pick_dot_return is not None:
+            self._carousel.select_path(self._pick_dot_return)
 
     def _on_pick_dot_picked(self, cx: float, cy: float, diameter_px: float) -> None:
         from gui.pipeline import save_circle_override
@@ -1665,17 +1841,22 @@ class SegmentTab(ctk.CTkFrame):
         if stem is None or out_root is None:
             return
 
-        save_circle_override(out_root, stem, cx, cy, diameter_px)
-        self.refresh_preview()
+        if self._state.batch_scale_mode() != "blue" or positive_number(diameter_px) is None:
+            self._restore_scale_view()
+            return
+        save_circle_override(out_root, stem, cx, cy, diameter_px, self._pick_dot_diameter_mm)
+        self._restore_scale_view()
         messagebox.showinfo(
             "Blue dot updated",
-            f"Manual blue dot saved for '{stem}'.\nDiameter: {diameter_px:.1f}px",
+            f"Circle saved for '{stem}' ({diameter_px:.1f} px). Run Analysis to update the measurement.",
         )
 
     def sync_to_state(self) -> None:
         sel_method = self._segmentation_method.get().lower()
         if "interactive" in sel_method:
             self._state.segmentation_method = "interactive_mobilesam"
+        elif "automatic" in sel_method:
+            self._state.segmentation_method = "mobilesam_auto"
         elif "birefnet" in sel_method:
             self._state.segmentation_method = "birefnet_mobilesam"
         elif "otsu" in sel_method:
@@ -1691,9 +1872,6 @@ class SegmentTab(ctk.CTkFrame):
             else:
                 mode = self._interactive_click_mode()
             self._state.interactive_click_mode = mode
-            self._state.remove_blue = mode == "leaf_scale"
-            if not self._state.remove_blue:
-                self._state.report_area_cm2 = False
 
         ml = self._max_leaves.get().strip()
         self._state.fastsam_max_leaves = int(ml) if ml else None
@@ -1781,34 +1959,11 @@ class SegmentTab(ctk.CTkFrame):
             from gui.interactive_sam_session import get_session
 
             session = get_session()
+            if not self._is_multi_leaf_mode():
+                self._open_review()
+                return
             if session.n_selected == 0:
-                multi = self._is_multi_leaf_mode()
-                mode = self._interactive_click_mode()
-                if multi:
-                    if mode == "leaf_scale":
-                        tip = (
-                            "Select Leaf and click each green leaf, then Scale "
-                            "and click the blue reference circle.\n"
-                            "Use Next to move between photos, then Run segmentation."
-                        )
-                    else:
-                        tip = (
-                            "Select Leaf and click each separated leaf on every photo.\n"
-                            "Use Next to move between photos, then Run segmentation."
-                        )
-                elif mode == "leaf_scale":
-                    tip = (
-                        "Use Leaf to click the leaf, then Scale to click the blue circle "
-                        "(light-blue preview + cyan ring).\n"
-                        "When all photos are selected, press Run segmentation again."
-                    )
-                else:
-                    tip = (
-                        "Click each leaf first to mark it (light-blue preview).\n"
-                        "When all photos are selected, press Run segmentation again."
-                    )
-                messagebox.showinfo("No selections", tip)
-                self._apply_interactive_ui()
+                messagebox.showinfo("Multiple leaves", "Select each leaf in the input photo first.")
                 return
             if self._state.output_path() is None:
                 messagebox.showerror(
@@ -1922,7 +2077,7 @@ class SegmentTab(ctk.CTkFrame):
             return steps
 
         # Unreachable with the current method combobox (v1.0).
-        from tkinter import messagebox
+        from tkinter import messagebox, simpledialog
         messagebox.showerror(
             "Unsupported method",
             f"Segmentation method '{method}' is not available in this version.\n"

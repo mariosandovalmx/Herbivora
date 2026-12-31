@@ -7,6 +7,9 @@ import json
 import sys
 from pathlib import Path
 
+if __name__ == "__main__":
+    print("Preparing contour runtime…", flush=True)
+
 import cv2
 import numpy as np
 import torch
@@ -65,10 +68,12 @@ class _ModelCache:
     def get(self, checkpoint: Path):
         key = str(checkpoint.resolve())
         if key not in self._models:
-            print(f"[UNET-Shape] loading {checkpoint.name}")
+            print("Loading Contour U-Net...", flush=True)
+            print(f"[UNET-Shape] checkpoint {checkpoint.name}", flush=True)
             self._models[key] = load_unet_shape(
                 checkpoint, encoder=self.encoder, device=self.device
             )
+            print("Model ready.", flush=True)
         return self._models[key]
 
 
@@ -87,8 +92,20 @@ def process_folder(
     file: str | None = None,
     reference_manifest: Path | None = None,
     specialists: dict[str, Path] | None = None,
+    journal_path: Path | None = None,
+    batch_source: Path | None = None,
+    publish: bool = False,
 ) -> int:
+    from gui.batch_journal import BatchJournal, file_stamp, output_exists, select_batch_derivatives
+    from gui.paths import canonical_leaf_id
+
+    journal = BatchJournal(journal_path) if journal_path else None
+    settings = (file_stamp(default_checkpoint), encoder, str(device), img_size, threshold,
+                white_thresh, refine, bridge_max_growth, morphology, file_stamp(reference_manifest),
+                {key: file_stamp(value) for key, value in (specialists or {}).items()})
     paths = sorted(p for p in input_dir.iterdir() if p.is_file() and p.suffix.lower() in VALID_IMAGE_EXTENSIONS)
+    if journal and batch_source:
+        paths = select_batch_derivatives(batch_source, journal, paths)
     if file:
         candidate = input_dir / file
         paths = [candidate] if candidate in paths else []
@@ -117,12 +134,54 @@ def process_folder(
     def checkpoint_for(profile: str) -> Path:
         return specialists.get(profile) or resolve_unet_shape_checkpoint(profile, fallback=default_checkpoint)
 
+    def publish_contour(src, seg_mask_path, reasons):
+        from gui.pipeline import copy_leaf_masks_to_segmentation
+
+        copy_leaf_masks_to_segmentation(output_dir.parent, stem_filter=src.stem)
+        if publish and file is not None:
+            from gui.paths import analyzed_dir, unlink_analyzed_artifacts
+
+            results = analyzed_dir(output_dir.parent)
+            for stem in {src.stem, canonical_leaf_id(src.stem), f"{src.stem}_white_bg"}:
+                unlink_analyzed_artifacts(results, stem)
+        if journal is None:
+            return
+        signature = BatchJournal.signature(file_stamp(src), file_stamp(seg_mask_path), settings)
+        exclusion_path = exclusions_dir / f"{src.stem}_exclude.png"
+        journal.save("Contour", src.name, signature, "Review" if reasons else "Done", ", ".join(reasons),
+                     {"has_exclusion": exclusion_path.is_file()})
+
     ok = 0
     for i, src in enumerate(paths, 1):
         stem = src.stem
         print(f"[UNET-Shape] ({i}/{len(paths)}) {src.name}")
         audit_path = audit_dir / f"{stem}.json"
         audit = {"image": src.name, "requested_mode": morphology, "status": "failed"}
+        seg_mask_path = input_dir.parent / "masks" / f"{canonical_leaf_id(stem)}_mask.png"
+        outputs = (audit_path, mask_dir / f"{stem}_leaf_mask.png",
+                   overlays_dir / f"{stem}_leaf_overlay.jpg", seg_mask_path)
+        signature = BatchJournal.signature(file_stamp(src), file_stamp(seg_mask_path), settings)
+        cached = journal.lookup("Contour", src.name, signature, outputs) if journal else None
+        if cached and (not (cached[1] or {}).get("has_exclusion") or
+                       output_exists(exclusions_dir / f"{stem}_exclude.png")):
+            ok += 1
+            print("  Saved contour reused.")
+            continue
+        if journal:
+            previous = journal.record("Contour", src.name)
+            if previous and previous[1] == "Ready to copy" and all(map(output_exists, outputs[:3])):
+                # A stop can land on either side of the atomic copy. In either case
+                # reuse the completed reconstruction unless its input changed.
+                saved = json.loads(previous[0])
+                current = json.loads(signature)
+                already_copied = (seg_mask_path.is_file() and
+                                  seg_mask_path.read_bytes() == outputs[1].read_bytes())
+                if saved == current or (saved[::2] == current[::2] and already_copied):
+                    publish_contour(src, seg_mask_path, json.loads(previous[2]))
+                    ok += 1
+                    print("  Saved contour published.")
+                    continue
+            journal.save("Contour", src.name, signature, "Running")
         try:
             from contour.inference.gap_detector import classify_morphology
 
@@ -140,6 +199,7 @@ def process_folder(
                 raise ValueError("No visible leaf tissue detected.")
 
             def reconstruct(ckpt: Path, profile: str, *, legacy: bool = False) -> dict:
+                print(f"  Predicting and refining {profile} on {device}...", flush=True)
                 result = reconstruct_mask(
                     bgr, cache.get(ckpt), device, img_size=img_size, threshold=threshold,
                     white_thresh=white_thresh, refine=refine, bridge_max_growth=bridge_max_growth,
@@ -216,6 +276,7 @@ def process_folder(
             if audit["selection"] not in ("legacy", "legacy_fallback"):
                 leaf_bool = leaf_bool | visible
             leaf_bool = leaf_bool & ~exclusions
+            print("  Rendering and saving contour...", flush=True)
             overlay = overlay_leaf(bgr, leaf_bool, raw_bool=partial_bool & ~exclusions)
             if not cv2.imwrite(str(mask_dir / f"{stem}_leaf_mask.png"), leaf_bool.astype(np.uint8) * 255):
                 raise OSError("Could not write contour mask.")
@@ -240,6 +301,15 @@ def process_folder(
             audit["error"] = str(exc)
             print(f"  [error] {exc}")
         audit_path.write_text(json.dumps(audit, indent=2), encoding="utf-8")
+        if journal:
+            if audit["status"] == "ok":
+                reasons = audit.get("review_reasons", [])
+                journal.save("Contour", src.name, signature, "Ready to copy", payload=reasons)
+                publish_contour(src, seg_mask_path, reasons)
+            else:
+                journal.save("Contour", src.name, signature, "Failed", audit.get("error", ""))
+        elif publish and audit["status"] == "ok":
+            publish_contour(src, seg_mask_path, [])
 
     print(f"[UNET-Shape] Done: {ok}/{len(paths)} -> {output_dir}")
     return ok
@@ -257,8 +327,11 @@ def main() -> int:
         "--config",
         default="contour/configs/config_train_f2lsm.yaml",
     )
-    parser.add_argument("--device", default="cuda", choices=["cpu", "cuda"])
+    parser.add_argument("--device", default="auto", choices=["auto", "cpu", "cuda", "mps"])
     parser.add_argument("--file", default=None)
+    parser.add_argument("--batch-journal", type=Path)
+    parser.add_argument("--batch-source", type=Path)
+    parser.add_argument("--publish", action="store_true", help="Publish completed masks to the project for Analysis.")
     parser.add_argument(
         "--morphology",
         default="auto",
@@ -300,7 +373,18 @@ def main() -> int:
     model_cfg = cfg.get("model", {})
     data_cfg = cfg.get("data", {})
 
-    device = torch.device(args.device if torch.cuda.is_available() else "cpu")
+    if args.device == "auto":
+        from torch_device import preferred_torch_device_name
+
+        device = torch.device(preferred_torch_device_name())
+    elif args.device == "cuda" and not torch.cuda.is_available():
+        device = torch.device("cpu")
+    elif args.device == "mps":
+        mps = getattr(torch.backends, "mps", None)
+        device = torch.device("mps" if mps is not None and mps.is_available() else "cpu")
+    else:
+        device = torch.device(args.device)
+    print(f"[UNET-Shape] device={device}")
     encoder = model_cfg.get("encoder", "resnet34")
 
     print(f"[UNET-Shape] morphology={args.morphology}  default_ckpt={ckpt.name}")
@@ -319,6 +403,9 @@ def main() -> int:
         file=args.file,
         reference_manifest=args.reference_manifest,
         specialists=specialists,
+        journal_path=args.batch_journal,
+        batch_source=args.batch_source,
+        publish=args.publish,
     )
     if n_masks == 0:
         print("[UNET-Shape] ERROR: no leaf masks were produced.")

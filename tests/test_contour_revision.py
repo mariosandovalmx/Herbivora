@@ -104,8 +104,8 @@ class ContourRevisionTests(unittest.TestCase):
     def test_reference_export_excludes_natural_aperture(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            source = root / "white_bg"
-            source.mkdir()
+            source = root / "segmentation" / "white_bg"
+            source.mkdir(parents=True)
             image = np.full((40, 40, 3), 255, np.uint8)
             image[7:24, 7:25] = 40
             image[12:15, 12:15] = 255
@@ -122,13 +122,15 @@ class ContourRevisionTests(unittest.TestCase):
                 "references": [{"mask": "intact.png", "landmarks": [[8, 8], [8, 22]]}],
                 "exclude_mask": "openings.png",
             }}}), encoding="utf-8")
-            output = root / "result"
+            output = root / "leaf_roi_preview"
             n = process_folder(
                 source, output, root / "missing.pth", "resnet34", torch.device("cpu"),
-                32, 0.5, 240, reference_manifest=manifest,
+                32, 0.5, 240, reference_manifest=manifest, file="leaf.png", publish=True,
             )
             self.assertEqual(n, 1)
             mask = cv2.imread(str(output / "masks" / "leaf_leaf_mask.png"), cv2.IMREAD_GRAYSCALE)
+            published = root / "segmentation" / "masks" / "leaf_mask.png"
+            self.assertEqual(published.read_bytes(), (output / "masks" / "leaf_leaf_mask.png").read_bytes())
             self.assertEqual(mask[27, 8], 255)
             self.assertEqual(mask[13, 13], 0)
             self.assertTrue((output / "natural_openings" / "leaf_exclude.png").is_file())

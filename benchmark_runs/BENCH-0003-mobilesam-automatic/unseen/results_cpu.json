@@ -1,0 +1,127 @@
+{
+ "meta": {
+  "device": "cpu",
+  "gpu": null,
+  "threads": 8,
+  "torch": "2.16.0+cu132",
+  "repeats": 1,
+  "model_load": {
+   "mobilesam_s": 0.77
+  },
+  "peak_gpu_mb": null
+ },
+ "rows": [
+  {
+   "photo": "bicho_mineiro208",
+   "method": "A",
+   "seconds": 5.429,
+   "area_px": 4664285,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "birefnet": false
+  },
+  {
+   "photo": "bicho_mineiro208",
+   "method": "B",
+   "seconds": 0.684,
+   "area_px": 7012304,
+   "flags": [
+    "ambiguous_enclosed_tissue",
+    "foreground_touches_image_border"
+   ]
+  },
+  {
+   "photo": "bicho_mineiro208",
+   "method": "S5_fuse",
+   "seconds": 3.606,
+   "area_px": 3912741,
+   "flags": [
+    "outline_disagreement",
+    "mobilesam_missed_tissue",
+    "disputed_shadow_or_pale_tissue"
+   ],
+   "sam_score": 0.8803,
+   "outline_iou": 0.5969,
+   "added_frac": 0.04898,
+   "opened_frac": 0.71882,
+   "disputed_frac": 0.17553,
+   "dropped_frac": 0.01111,
+   "paper_noise": 1.01
+  },
+  {
+   "photo": "bicho_mineiro221",
+   "method": "A",
+   "seconds": 5.242,
+   "area_px": 5332306,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "birefnet": false
+  },
+  {
+   "photo": "bicho_mineiro221",
+   "method": "B",
+   "seconds": 0.722,
+   "area_px": 5322819,
+   "flags": [
+    "ambiguous_enclosed_tissue",
+    "foreground_touches_image_border"
+   ]
+  },
+  {
+   "photo": "bicho_mineiro221",
+   "method": "S5_fuse",
+   "seconds": 3.508,
+   "area_px": 5271871,
+   "flags": [
+    "leaf_touches_image_border"
+   ],
+   "sam_score": 0.9784,
+   "outline_iou": 0.9887,
+   "added_frac": 0.00201,
+   "opened_frac": 3e-05,
+   "disputed_frac": 0.00931,
+   "dropped_frac": 1e-05,
+   "paper_noise": 2.7
+  },
+  {
+   "photo": "tomato__LM (108)",
+   "method": "A",
+   "seconds": 6.466,
+   "area_px": 1940801,
+   "flags": [
+    "unverified_background_at_enclosed_gaps"
+   ],
+   "birefnet": false
+  },
+  {
+   "photo": "tomato__LM (108)",
+   "method": "B",
+   "seconds": 0.749,
+   "area_px": 2430340,
+   "flags": [
+    "unverified_background_at_enclosed_gaps",
+    "foreground_touches_image_border"
+   ]
+  },
+  {
+   "photo": "tomato__LM (108)",
+   "method": "S5_fuse",
+   "seconds": 2.765,
+   "area_px": 11461,
+   "flags": [
+    "outline_disagreement",
+    "disputed_shadow_or_pale_tissue",
+    "anomalous_area"
+   ],
+   "sam_score": 0.9412,
+   "outline_iou": 0.1241,
+   "added_frac": 0.0,
+   "opened_frac": 558.18646,
+   "disputed_frac": 6.77646,
+   "dropped_frac": 0.0,
+   "paper_noise": 2.91
+  }
+ ]
+}

@@ -23,6 +23,12 @@ if not exist ".venv\Scripts\python.exe" (
     )
 )
 
+REM If an NVIDIA GPU is present but the venv still has CPU torch, repair it first.
+.venv\Scripts\python.exe torch_device.py --ensure
+if errorlevel 1 (
+    echo WARNING: GPU PyTorch repair failed. Herbivora will start on CPU.
+)
+
 REM Prefer pythonw + start so this console can close (GUI only, no black window left open).
 if exist ".venv\Scripts\pythonw.exe" (
     start "" "%~dp0.venv\Scripts\pythonw.exe" -m gui.main

@@ -79,6 +79,10 @@ visible major vein; for a missing drip tip, choose two surviving landmarks,
 not the missing tip. These workflows do not establish reconstruction accuracy
 for those morphologies.
 
+## Analysis retraining
+
+The six-class damage retraining lives in `analysis_model_retraining/`. Its commands, source paths, and annotation stop conditions are in `analysis_model_retraining/RUN_COMMANDS.md`. It reuses the contour partition audit and the validation lineage and spatial metrics. It does not replace the published four-class weights.
+
 ## Training and evaluation
 
 For future contour training, set `data.split_manifest` in the training YAML.

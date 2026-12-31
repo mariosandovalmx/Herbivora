@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import json
 import sys
@@ -11,11 +12,13 @@ from pathlib import Path
 import tkinter as tk
 
 import customtkinter as ctk
+from damage_classes import ANALYSIS_SCHEMA, analysis_herbivory, compose_analysis_rgb
 import cv2
 import numpy as np
 from PIL import Image
 
 from gui.paths import (
+    analyzed_dir,
     analyzed_damage_mask_path,
     analyzed_leaf_roi_path,
     analyzed_meta_path,
@@ -59,6 +62,9 @@ class DamageEditorCarousel(ImageCarousel):
 
     def __init__(self, master, state: ProjectState, **kwargs) -> None:
         self._state = state
+        self._preview_worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="Damage preview")
+        self._preview_future = None
+        self._preview_poll = None
         self._edit_mode = False  # True when damage sidecars are loaded
         self._edit_active = False  # True when user pressed Edit Damage
         self._damage_mask: np.ndarray | None = None
@@ -81,6 +87,8 @@ class DamageEditorCarousel(ImageCarousel):
         self._stroke_started = False
         self._edit_active_cb = None
         self._metrics_cb = None
+        self._saved_metrics_key = None
+        self._saved_metrics_rows = {}
 
         super().__init__(master, title="Damage Analysis", **kwargs)
         # Usable default brush for edge bites (carousel default can be too small)
@@ -240,7 +248,7 @@ class DamageEditorCarousel(ImageCarousel):
         self._edit_active_cb = cb
 
     def set_metrics_callback(self, cb) -> None:
-        """Optional callback(text: str) whenever damage % / status text changes."""
+        """Optional callback(metrics: dict) whenever preview metrics change."""
         self._metrics_cb = cb
 
     def is_edit_damage_active(self) -> bool:
@@ -356,7 +364,7 @@ class DamageEditorCarousel(ImageCarousel):
             except Exception as e:
                 self.after(0, lambda err=str(e): self._on_mobilesam_failed(err))
 
-        self._status_msg = "Loading MobileSAM'"
+        self._status_msg = "Loading MobileSAM…"
         self._update_metrics_label()
         threading.Thread(target=worker, daemon=True).start()
 
@@ -729,7 +737,7 @@ class DamageEditorCarousel(ImageCarousel):
         self._flush_damage_persist()
 
     def _show_analyzed_fallback(self, message: str | None = None) -> None:
-        """Show the analyzed JPG when editable sidecars cannot be composed."""
+        """Display the selected saved image with damage editing disabled."""
         was_active = self._edit_active
         self._edit_mode = False
         self._edit_active = False
@@ -740,17 +748,49 @@ class DamageEditorCarousel(ImageCarousel):
         if message:
             if self._metrics_label is not None:
                 self._metrics_label.configure(text=message)
-            mcb = getattr(self, "_metrics_cb", None)
-            if mcb is not None:
-                try:
-                    mcb(message)
-                except Exception:
-                    pass
         if was_active:
             cb = getattr(self, "_edit_active_cb", None)
             if cb is not None:
                 cb(False)
         super()._show_current()
+
+    def _saved_metrics(self, path: Path) -> dict:
+        """Find the selected leaf's saved results without loading damage masks."""
+        out = self._state.output_path()
+        if out is None:
+            return {"empty": True}
+        csv_path = analyzed_dir(out) / "results.csv"
+        try:
+            stat = csv_path.stat()
+            key = (csv_path, stat.st_mtime_ns, stat.st_size)
+            if key != self._saved_metrics_key:
+                rows = {}
+                with csv_path.open(newline="", encoding="utf-8-sig") as stream:
+                    for row in csv.DictReader(stream):
+                        if row.get("image_name"):
+                            stem = Path(row["image_name"]).stem
+                            # An ambiguous stem must never show another leaf's values.
+                            rows[stem] = None if stem in rows else row
+                self._saved_metrics_rows = rows
+                self._saved_metrics_key = key
+        except (OSError, csv.Error, UnicodeError):
+            self._saved_metrics_key = None
+            return {"empty": True}
+        row = self._saved_metrics_rows.get(self._source_image_key(path))
+        if row is None:
+            return {"empty": True}
+        payload = {"readonly": True, "calibration": row}
+        if row.get("damage_schema") == ANALYSIS_SCHEMA:
+            return {**row, **payload}
+
+        prefixes = {
+            "total_damage": "damage", "margin_damage": "marginal_loss",
+            "lamina_damage": "internal_loss", "necrotic_damage": "class_necrosis",
+        }
+        for display, saved in prefixes.items():
+            for unit in ("px", "pct"):
+                payload[f"{display}_{unit}"] = row.get(f"{saved}_{unit}")
+        return payload
 
     def _resolve_white_bg(self, analyzed_path: Path, out: Path, meta: dict | None) -> Path | None:
         """Prefer the exact white_bg file recorded in meta (same as analyze_leaves)."""
@@ -774,14 +814,36 @@ class DamageEditorCarousel(ImageCarousel):
             mask = cv2.resize(mask, (hw[1], hw[0]), interpolation=cv2.INTER_NEAREST)
         return mask
 
+    def _source_image_key(self, path: Path) -> str:
+        from gui.paths import stem_from_leaf_overlay
+
+        if path.stem.endswith("_leaf_overlay"):
+            return stem_from_leaf_overlay(path)
+        return analyzed_stem_from_jpg(path)
+
     def _show_current(self) -> None:
+        from gui.image_sources import ANALYSIS_CONTOUR_SOURCE, ANALYSIS_WHITE_BG_SOURCE
+
+        self._cancel_damage_preview()
         self._select_gen += 1
         self._select_busy = False
         self._status_msg = None
         self._damage_dirty = False
         self._clear_undo_stack()
         self._clear_pending_geometry()
-        keep_edit = self._edit_active
+        if self._metrics_cb is not None:
+            current = self._paths[min(max(0, self._index), len(self._paths) - 1)] if self._paths else None
+            self._metrics_cb(self._saved_metrics(current) if current else {"empty": True})
+        source = self.current_source_key
+        if source in {ANALYSIS_CONTOUR_SOURCE, ANALYSIS_WHITE_BG_SOURCE}:
+            if self._paths:
+                self._show_analyzed_fallback(f"{source} preview")
+            else:
+                self._show_analyzed_fallback()
+                stage = "Contour" if source == ANALYSIS_CONTOUR_SOURCE else "Segmentation"
+                self._show_empty(f"No {source} previews. Run {stage} first.")
+                self._empty_message = ""
+            return
         if not self._paths:
             self._show_empty(self._empty_message)
             return
@@ -793,24 +855,34 @@ class DamageEditorCarousel(ImageCarousel):
             self._show_empty("Define output folder")
             return
 
+        self._edit_mode = False
+        self._rgb_base = self._damage_mask = self._leaf_roi = self._baseline_damage = None
+        self._meta = None
+        self._analyzed_path = None
+        self._set_edit_controls_enabled(False)
+        empty_message = self._empty_message
+        self._show_empty("Loading analysis preview…")
+        self._empty_message = empty_message
+        self._caption.configure(text=analyzed_path.name)
+        self._preview_future = self._preview_worker.submit(self._load_damage_preview, analyzed_path, out)
+        self._preview_poll = self.after(25, self._poll_damage_preview, analyzed_path)
+
+    def _load_damage_preview(self, analyzed_path: Path, out: Path):
         dmg_path = analyzed_damage_mask_path(analyzed_path)
         roi_path = analyzed_leaf_roi_path(analyzed_path)
         meta_path = analyzed_meta_path(analyzed_path)
 
         if not (dmg_path.is_file() and roi_path.is_file() and meta_path.is_file()):
-            self._show_analyzed_fallback("Re-run analysis to enable editing")
-            return
+            return "Re-run analysis to enable editing"
 
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
-            self._show_analyzed_fallback("Could not read analysis metadata")
-            return
+            return "Could not read analysis metadata"
 
         white_bg = self._resolve_white_bg(analyzed_path, out, meta)
         if white_bg is None or not white_bg.is_file():
-            self._show_analyzed_fallback()
-            return
+            return ""
 
         try:
             rgb = load_rgb(white_bg)
@@ -819,35 +891,75 @@ class DamageEditorCarousel(ImageCarousel):
         damage_u8 = cv2.imread(str(dmg_path), cv2.IMREAD_GRAYSCALE)
         roi_u8 = cv2.imread(str(roi_path), cv2.IMREAD_GRAYSCALE)
         if rgb is None or damage_u8 is None or roi_u8 is None:
-            self._show_analyzed_fallback("Could not read analysis data")
-            return
+            return "Could not read analysis data"
 
         hw = (int(rgb.shape[0]), int(rgb.shape[1]))
         damage_u8 = self._align_mask_to_hw(damage_u8, hw)
         roi_u8 = self._align_mask_to_hw(roi_u8, hw)
         if damage_u8.shape[:2] != hw or roi_u8.shape[:2] != hw:
-            self._show_analyzed_fallback()
-            return
+            return ""
 
-        self._edit_mode = True
+        rgb = np.asarray(rgb, dtype=np.uint8)
+        damage, roi = damage_u8 > 127, roi_u8 > 127
+        model_values = meta.get("model_damage_classes") or {}
+        if model_values.get("damage_schema") == ANALYSIS_SCHEMA:
+            try:
+                with Image.open(analyzed_path.parent / Path(model_values["class_mask"]).name) as image:
+                    class_mask = np.asarray(image)
+            except (OSError, KeyError):
+                return "Could not read the six-class analysis mask"
+            if class_mask.shape != hw:
+                return "The six-class mask does not match the image dimensions"
+            preview = compose_analysis_rgb(rgb, class_mask, model_values["groups"])
+        else:
+            preview = _analyze_leaves().compose_damage_rgb(rgb, damage, roi)
+        return rgb, damage, roi, meta, Image.fromarray(preview)
+
+    def _cancel_damage_preview(self):
+        if self._preview_poll is not None:
+            self.after_cancel(self._preview_poll)
+            self._preview_poll = None
+        if self._preview_future is not None:
+            self._preview_future.cancel()
+            self._preview_future = None
+
+    def destroy(self):
+        self._cancel_damage_preview()
+        self._preview_worker.shutdown(wait=False, cancel_futures=True)
+        super().destroy()
+
+    def _poll_damage_preview(self, analyzed_path):
+        self._preview_poll = None
+        if not self._preview_future.done():
+            self._preview_poll = self.after(25, self._poll_damage_preview, analyzed_path)
+            return
+        future, self._preview_future = self._preview_future, None
+        try:
+            data = future.result()
+        except Exception as exc:
+            self._show_analyzed_fallback(f"Could not load analysis preview: {exc}")
+            return
+        if isinstance(data, str):
+            self._show_analyzed_fallback(data or None)
+            return
         self._analyzed_path = analyzed_path
-        self._rgb_base = np.asarray(rgb, dtype=np.uint8)
-        self._damage_mask = damage_u8 > 127
-        self._leaf_roi = roi_u8 > 127
-        self._meta = meta
+        self._rgb_base, self._damage_mask, self._leaf_roi, self._meta, self._pil_original = data
+        model_values = self._meta.get("model_damage_classes") or {}
+        self._edit_mode = model_values.get("damage_schema") != ANALYSIS_SCHEMA
+        if not self._edit_mode and self._edit_active:
+            self.set_edit_damage_active(False)
         self._baseline_damage = self._damage_mask.copy()
         self._damage_dirty = False
 
         self._update_nav_buttons()
         self._caption.configure(text=analyzed_path.name)
         self._preview_cursor = None
-        self._refresh_damage_pil()
         self._update_metrics_label()
-        self.restore_view()
+        self._needs_initial_fit = True
+        self._on_canvas_configure()
 
         # Preserve edit session across Prev/Next when user already opened Edit Damage
-        if keep_edit:
-            self._edit_active = True
+        if self._edit_active:
             self._set_edit_bar_visible(True)
             self._set_edit_controls_enabled(True)
             self._on_edit_mode_change("Pan/Zoom")
@@ -859,7 +971,6 @@ class DamageEditorCarousel(ImageCarousel):
         if self._can_edit() and self._is_brush_mode():
             self._ensure_preview_cursor()
             self._redraw_brush_preview()
-        self.after_idle(self._ensure_view_fitted)
 
     def _current_metrics(self) -> tuple[int, float]:
         if self._damage_mask is None or self._leaf_roi is None or self._meta is None:
@@ -871,6 +982,17 @@ class DamageEditorCarousel(ImageCarousel):
         return damage_px, damage_pct
 
     def _update_metrics_label(self) -> None:
+        model_values = (self._meta or {}).get("model_damage_classes") or {}
+        if model_values.get("damage_schema") == ANALYSIS_SCHEMA:
+            callback = getattr(self, "_metrics_cb", None)
+            if callback:
+                herbivory = analysis_herbivory(model_values, self._meta.get("leaf_area_px"))
+                headline = f"Herbivory: {herbivory['herbivory_pct']:.3f}%"
+                if self._state.reports_physical_area() and herbivory["herbivory_cm2"] != "":
+                    headline += f" · {float(herbivory['herbivory_cm2']):.4f} cm²"
+                callback({**model_values, **herbivory, "empty": False, "readonly": True,
+                          "calibration": self._meta, "headline": headline})
+            return
         if self._status_msg:
             text = self._status_msg
         elif not self._edit_mode or self._meta is None:
@@ -885,17 +1007,34 @@ class DamageEditorCarousel(ImageCarousel):
                 f"marginal_loss {al.format_damage_pct(loss['marginal_loss_pct'])}%"
                 f"  |  internal_loss {al.format_damage_pct(loss['internal_loss_pct'])}%"
             )
-            if scale is not None and self._state.report_area_cm2:
+            if scale is not None and self._state.reports_physical_area():
                 damage_cm2 = damage_px * float(scale)
                 text = f"Damage: {pct_txt}%  |  {damage_cm2:.2f} cm\u00b2  |  {loss_txt}"
             else:
                 text = f"Damage: {pct_txt}%  |  {loss_txt}"
         if self._metrics_label is not None:
             self._metrics_label.configure(text=text)
+        payload: dict = {"empty": not self._edit_mode}
+        if self._edit_mode and self._meta is not None:
+            damage_px, damage_pct = self._current_metrics()
+            _masks, loss = self._current_loss()
+            payload = {
+                "empty": False,
+                "headline": text,
+                "calibration": self._meta,
+                "total_damage_px": damage_px,
+                "total_damage_pct": damage_pct,
+                "margin_damage_px": int(loss["marginal_loss_px"]),
+                "margin_damage_pct": float(loss["marginal_loss_pct"]),
+                "lamina_damage_px": int(loss["internal_loss_px"]),
+                "lamina_damage_pct": float(loss["internal_loss_pct"]),
+            }
+        if self._status_msg:
+            payload["status"] = self._status_msg
         cb = getattr(self, "_metrics_cb", None)
         if cb is not None:
             try:
-                cb(text)
+                cb(payload)
             except Exception:
                 pass
 
@@ -903,7 +1042,7 @@ class DamageEditorCarousel(ImageCarousel):
         if self._rgb_base is None or self._damage_mask is None or self._leaf_roi is None:
             return
         rgb = _analyze_leaves().compose_damage_rgb(
-            self._rgb_base, self._damage_mask, self._leaf_roi
+            self._rgb_base, self._damage_mask, self._leaf_roi,
         )
         self._pil_original = Image.fromarray(rgb)
 
@@ -1057,7 +1196,7 @@ class DamageEditorCarousel(ImageCarousel):
                 row["damage_px"] = str(int(damage_px))
             if (
                 scale_cm2_per_px is not None
-                and self._state.report_area_cm2
+                and self._state.reports_physical_area()
                 and "damage_cm2" in fieldnames
             ):
                 leaf_cm2 = leaf_area_px * float(scale_cm2_per_px)

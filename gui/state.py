@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 
 from gui.paths import (
@@ -60,6 +60,7 @@ class ProjectState:
     analyze_advanced_expanded: bool = False
     stressed_leaves: bool = True
     remove_blue: bool = True
+    scale_mode: str = ""  # Empty keeps the scale choice of earlier saved projects.
     reject_dark_artifacts: bool = True
     normalize_bg: bool = True
     # Interactive (method C): "leaf_only" | "leaf_scale"
@@ -96,7 +97,7 @@ class ProjectState:
     leaf_normalize_bg: bool = True
     leaf_smooth_contour: bool = True
     roi_mode: str = "filled"
-    recon_device: str = "cpu"
+    recon_device: str = "auto"
     recon_unet_refine: str = "complete"
     recon_model_unet_shape: str = str(DEFAULT_UNET_SHAPE_MODEL)
     recon_unet_shape_config: str = str(DEFAULT_UNET_SHAPE_CONFIG)
@@ -117,8 +118,15 @@ class ProjectState:
     white_hole_edge_band: int = 2
     white_hole_adaptive: bool = True
     superficial_damage: bool = True
-    report_area_cm2: bool = False
     scale_area_cm2: float = 0.2827  # area of a 6.0mm-diameter (0.6cm) blue reference dot
+
+    def batch_scale_mode(self) -> str:
+        if self.scale_mode in ("none", "blue", "mixed"):
+            return self.scale_mode
+        return "blue" if self.remove_blue else "none"
+
+    def reports_physical_area(self) -> bool:
+        return self.batch_scale_mode() != "none"
 
     def input_path(self) -> Path | None:
         return Path(self.input_dir) if self.input_dir else None
@@ -152,57 +160,32 @@ class ProjectState:
         return "birefnet_mobilesam"
 
 
-# User-facing checkboxes: never restored from disk; always unchecked on each GUI launch.
-_SESSION_CHECKBOX_FIELDS: tuple[str, ...] = (
-    "skip_segmentation",
-    "multi_leaf_photos",
-    "remove_blue",
-    "stressed_leaves",
-    "reject_dark_artifacts",
-    "fastsam_strict_crop",
-    "white_hole_adaptive",
-    "segment_advanced_expanded",
-    "analyze_advanced_expanded",
+# Model locations are installation settings. Processing controls start fresh.
+_MODEL_PATH_FIELDS = (
+    "mobilesam_model", "damage_model", "leaf_model", "fastsam_model",
+    "recon_model_unet_shape", "recon_unet_shape_config", "recon_model_shape_smooth",
+    "recon_model_shape_serrated", "recon_model_shape_lobed", "recon_model_shape_compound",
 )
 
 
-def reset_session_checkboxes(state: ProjectState) -> None:
-    """Force all GUI checkboxes off at the start of each application session."""
-    for key in _SESSION_CHECKBOX_FIELDS:
-        setattr(state, key, False)
-    state.interactive_click_mode = ""
-
-
 def load_config() -> ProjectState:
-    path = _config_path()
-    if not path.is_file():
-        state = ProjectState()
-        reset_session_checkboxes(state)
-        return state
+    state = ProjectState()
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        state = ProjectState()
-        for key, value in data.items():
-            if hasattr(state, key):
-                setattr(state, key, value)
-        # Always start with empty input/output paths
-        state.input_dir = ""
-        state.output_dir = ""
-        state.apply_fixed_pipeline_resolution()
-        reset_session_checkboxes(state)
-        return state
+        data = json.loads(_config_path().read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
-        state = ProjectState()
-        reset_session_checkboxes(state)
         return state
+    if isinstance(data, dict):
+        for key in _MODEL_PATH_FIELDS:
+            value = data.get(key)
+            if isinstance(value, str):
+                setattr(state, key, value)
+    state.apply_fixed_pipeline_resolution()
+    return state
 
 
 def save_config(state: ProjectState) -> None:
     path = _config_path()
     state.apply_fixed_pipeline_resolution()
-    data = asdict(state)
-    for key in _SESSION_CHECKBOX_FIELDS:
-        data.pop(key, None)
-    data.pop("interactive_click_mode", None)
+    data = {key: getattr(state, key) for key in _MODEL_PATH_FIELDS}
     data["repo_root"] = str(REPO_ROOT)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")

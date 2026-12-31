@@ -1,0 +1,15 @@
+# Versions verified in the local environment on 9 Dec 2026.
+# Install the matching CUDA wheel for torch before these packages if pip would replace it.
+# The preflight command checks signatures; it does not reinstall packages.
+
+segmentation-models-pytorch==0.5.0
+numpy==2.4.4
+Pillow==12.2.0
+opencv-python==4.13.0.92
+scipy==1.17.1
+scikit-learn==1.8.0
+matplotlib==3.10.9
+PyYAML==6.0.3
+tqdm==4.67.3
+# torch==2.6.0+cu124
+# torchvision==0.21.0+cu124

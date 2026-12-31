@@ -1,0 +1,163 @@
+[
+ {
+  "photo": "Leaf_Hole (367)",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.9468,
+  "flags": [
+   "outline_disagreement",
+   "mobilesam_missed_tissue"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "Leaf_Hole (367)",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.9726,
+  "flags": [
+   "disputed_shadow_or_pale_tissue"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "Leaf_Hole (367)",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "outline_disagreement",
+   "disputed_shadow_or_pale_tissue",
+   "other_object_present",
+   "anomalous_area"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "Leaf_Hole (367)",
+  "corruption": "empty",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "empty_premask"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260525_234924825",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.9402,
+  "flags": [
+   "outline_disagreement",
+   "mobilesam_missed_tissue",
+   "other_object_present",
+   "leaf_touches_image_border"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260525_234924825",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.9994,
+  "flags": [
+   "leaf_touches_image_border"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_234924825",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "low_mobilesam_score",
+   "outline_disagreement",
+   "disputed_shadow_or_pale_tissue",
+   "other_object_present",
+   "uneven_background",
+   "anomalous_area"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260525_234924825",
+  "corruption": "empty",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "empty_premask"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260525_235442773",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.9267,
+  "flags": [
+   "outline_disagreement",
+   "mobilesam_missed_tissue"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260525_235442773",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.9985,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_235442773",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "low_mobilesam_score",
+   "outline_disagreement",
+   "other_object_present",
+   "anomalous_area"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260525_235442773",
+  "corruption": "empty",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "empty_premask"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20261209_045732057",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.9876,
+  "flags": [
+   "outline_disagreement",
+   "mobilesam_missed_tissue"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20261209_045732057",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.9993,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20261209_045732057",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "low_mobilesam_score",
+   "outline_disagreement",
+   "disputed_shadow_or_pale_tissue",
+   "other_object_present",
+   "anomalous_area"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20261209_045732057",
+  "corruption": "empty",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "empty_premask"
+  ],
+  "outcome": "flagged"
+ }
+]

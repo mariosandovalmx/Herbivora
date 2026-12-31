@@ -1,22 +1,35 @@
-# Herbivora application dependencies (GUI + inference).
+# Herbivora runtime dependencies (GUI + inference).
+# Training-only packages stay out of this file:
+#   analysis_model_retraining/requirements-analysis-training.txt
+#   validation/requirements.txt
+#   requirements-dev.txt
 #
 # PyTorch (torch / torchvision) is NOT listed here on purpose.
 # Install it first via Install_Herbivora.bat / Install_Herbivora.command
 # (or Install_CPU.bat, Install_CUDA.bat, Install.bat, install.sh)
 # so the correct CPU or CUDA wheel is used. See USER_GUIDE.md / INSTALL.md.
 
-opencv-python
-numpy>=2.0.0
+# GUI
+customtkinter>=5.2.0
 Pillow
 pillow-heif>=0.16.0
+
+# Image I/O and processing used by the GUI and pipeline
+opencv-python
+numpy>=2.0.0
 scipy
 tqdm>=4.65.0
 pyyaml
+
+# Inference of the published damage and contour U-Nets
 segmentation-models-pytorch
-timm
+
+# Inference of BiRefNet_lite (remote code also imports timm, kornia, einops)
 transformers
 huggingface_hub
-einops
+timm
 kornia
+einops
+
+# Inference of MobileSAM
 ultralytics
-customtkinter>=5.2.0

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Herbivora installer for macOS / Linux
 # - macOS: installs default PyTorch (CPU + Metal/MPS when available)
-# - Linux: CUDA 12.4 if nvidia-smi works, otherwise CPU
+# - Linux: CUDA wheels matched to the NVIDIA driver if nvidia-smi works, otherwise CPU
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -37,32 +37,18 @@ echo "Upgrading pip..."
 .venv/bin/python -m pip install --upgrade pip
 
 OS="$(uname -s)"
-TORCH_INDEX=""
-TORCH_NOTE=""
-
-if [[ "$OS" == "Darwin" ]]; then
-  # Official macOS wheels include MPS (Metal) support when the hardware allows it.
-  TORCH_INDEX=""
-  TORCH_NOTE="macOS: PyTorch with CPU + Metal (MPS) when available"
-elif command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then
-  TORCH_INDEX="https://download.pytorch.org/whl/cu124"
-  TORCH_NOTE="Linux: NVIDIA detected — installing CUDA 12.4 wheels"
-else
-  TORCH_INDEX="https://download.pytorch.org/whl/cpu"
-  TORCH_NOTE="Linux: no NVIDIA GPU detected — installing CPU wheels"
-fi
 
 echo
-echo "$TORCH_NOTE"
-if [[ -n "$TORCH_INDEX" ]]; then
-  .venv/bin/python -m pip install torch torchvision --index-url "$TORCH_INDEX"
-else
-  .venv/bin/python -m pip install torch torchvision
-fi
+echo "Installing PyTorch for this computer (GPU auto-detect)..."
+.venv/bin/python torch_device.py --flavor auto
 
 echo
 echo "Installing Herbivora packages from requirements.txt..."
 .venv/bin/python -m pip install -r requirements.txt
+
+echo
+echo "Restoring the PyTorch build that matches this computer..."
+.venv/bin/python torch_device.py --flavor auto --force
 
 echo
 echo "Downloading model weights (~226 MB, first time only)..."

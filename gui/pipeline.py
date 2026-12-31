@@ -19,6 +19,7 @@ from gui.paths import (
 )
 from dataclasses import dataclass
 
+from gui.calibration import calibration_record, positive_number, read_json, write_json
 from gui.state import ProjectState
 
 
@@ -38,7 +39,7 @@ class FastSamPrep:
     n_scene_images: int
 
 
-def copy_leaf_masks_to_segmentation(output_root: Path, log: LogFn | None = None) -> int:
+def copy_leaf_masks_to_segmentation(output_root: Path, log: LogFn | None = None, *, stem_filter=None) -> int:
     """Copies edited contour ROI masks (leaf_roi_preview) to segmentation/masks/.
 
     Returns number of copied files.
@@ -54,7 +55,12 @@ def copy_leaf_masks_to_segmentation(output_root: Path, log: LogFn | None = None)
         return 0
     import json
 
-    for mf in src_masks.glob("*_leaf_mask.png"):
+    paths = src_masks.glob("*_leaf_mask.png") if stem_filter is None else [
+        src_masks / f"{stem_filter}_leaf_mask.png"
+    ]
+    for mf in paths:
+        if not mf.is_file():
+            continue
         stem = mf.stem
         if stem.endswith("_leaf_mask"):
             stem = stem[: -len("_leaf_mask")]
@@ -62,7 +68,13 @@ def copy_leaf_masks_to_segmentation(output_root: Path, log: LogFn | None = None)
         if audit_path.is_file() and json.loads(audit_path.read_text(encoding="utf-8")).get("status") != "ok":
             continue
         leaf_id = stem[: -len("_white_bg")] if stem.lower().endswith("_white_bg") else stem
-        shutil.copy2(mf, dest / f"{leaf_id}_mask.png")
+        target = dest / f"{leaf_id}_mask.png"
+        if stem_filter is None:
+            shutil.copy2(mf, target)
+        else:
+            temporary = target.with_suffix(".png.tmp")
+            shutil.copy2(mf, temporary)
+            temporary.replace(target)
         n += 1
     if log:
         log(f"Copied {n} masks to {dest}")
@@ -135,7 +147,7 @@ def build_fastsam_args(state: ProjectState, prep: FastSamPrep) -> list[str]:
         "--prior-dilate-px", str(state.fastsam_prior_dilate_px),
         "--max-area-ratio", str(state.fastsam_max_area_ratio),
     ]
-    if state.remove_blue:
+    if state.reports_physical_area():
         args.append("--remove-blue")
     if state.fastsam_strict_crop:
         args.append("--strict-crop")
@@ -229,7 +241,7 @@ def build_whitebg_args(state: ProjectState, *, output_size: int | None = None) -
     ]
     if size is not None and size > 0:
         args.extend(["--output-size", str(size)])
-    if state.remove_blue:
+    if state.reports_physical_area():
         args.append("--remove-blue")
     return args
 
@@ -248,7 +260,7 @@ def build_skip_segmentation_args(state: ProjectState) -> list[str]:
         "--output-size", str(out_size),
         "--scale-source", "original_photo",
     ]
-    if state.remove_blue:
+    if state.reports_physical_area():
         args.append("--remove-blue")
     return args
 
@@ -289,7 +301,7 @@ def build_recon_unet_shape_args(state: ProjectState) -> list[str]:
     args = [
         "--input", str(white_bg_dir(out_root)),
         "--output", str(leaf_roi_preview_dir(out_root)),
-        "--device", getattr(state, "recon_device", "cpu"),
+        "--device", "auto",
     ]
     cfg = getattr(state, "recon_unet_shape_config", "").strip().strip("\"'")
     p_cfg = Path(cfg) if cfg else DEFAULT_UNET_SHAPE_CONFIG
@@ -329,40 +341,33 @@ def build_contour_step(state: ProjectState, filename: str | None = None) -> tupl
 
 
 def _load_circle_overrides(out_root: Path) -> dict:
-    import json as _json
-    path = out_root / CIRCLE_OVERRIDES_JSON_NAME
-    if not path.is_file():
-        return {}
-    try:
-        return _json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, _json.JSONDecodeError):
-        return {}
+    return read_json(out_root / CIRCLE_OVERRIDES_JSON_NAME)
 
 
 def has_circle_override(out_root: Path, image_id: str) -> bool:
     return image_id in _load_circle_overrides(out_root)
 
 
-def save_circle_override(
-    out_root: Path, image_id: str, cx: float, cy: float, diameter_px: float
-) -> None:
-    """Persist a manual blue-dot correction, keyed by image_id.
+def photo_scale_override(out_root: Path, image_id: str) -> dict:
+    return _load_circle_overrides(out_root).get(image_id, {})
 
-    Manual overrides always take precedence over automatic detection in
-    run_scale_detection(), so a user-corrected dot isn't silently overwritten
-    by a future automatic re-run.
-    """
-    import json as _json
+
+def save_photo_scale_override(out_root: Path, image_id: str, override: dict | None) -> None:
     overrides = _load_circle_overrides(out_root)
-    overrides[image_id] = {
-        "center_px": [cx, cy],
-        "diameter_px": diameter_px,
-        "method": "manual",
-    }
-    out_root.mkdir(parents=True, exist_ok=True)
-    (out_root / CIRCLE_OVERRIDES_JSON_NAME).write_text(
-        _json.dumps(overrides, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
+    if override is None:
+        overrides.pop(image_id, None)
+    else:
+        overrides[image_id] = override
+    write_json(out_root / CIRCLE_OVERRIDES_JSON_NAME, overrides)
+
+
+def save_circle_override(out_root: Path, image_id: str, cx: float, cy: float, diameter_px: float,
+                         diameter_mm: float | None = None) -> None:
+    """Store measured geometry in the original photo's coordinates."""
+    save_photo_scale_override(out_root, image_id, {
+        "center_px": [cx, cy], "diameter_px": diameter_px,
+        "known_diameter_mm": diameter_mm, "method": "manual",
+    })
 
 
 def _white_bg_scale(meta: dict, *, from_original: bool) -> float | None:
@@ -379,7 +384,7 @@ def _white_bg_scale(meta: dict, *, from_original: bool) -> float | None:
         scale_factor = float(meta.get("scale_factor"))
     except (TypeError, ValueError):
         return None
-    if not scale_factor > 0:
+    if not math.isfinite(scale_factor) or scale_factor <= 0:
         return None
     if not from_original:
         return scale_factor
@@ -390,150 +395,117 @@ def _white_bg_scale(meta: dict, *, from_original: bool) -> float | None:
         pre_scale = float((meta.get("pre_ratio") or [1.0, 1.0])[0])
     except (TypeError, ValueError, IndexError):
         return None
-    if not pre_scale > 0:
+    if not math.isfinite(pre_scale) or pre_scale <= 0:
         return None
     return pre_scale * scale_factor
 
 
-def run_scale_detection(state: ProjectState, log: LogFn) -> Path | None:
-    """Build scale_reference.json from BiRefNet metadata or direct blue dot scan.
+def _scale_for_crop(state, meta, override, original=None, *, detect=False):
+    mode = state.batch_scale_mode()
+    if mode == "none":
+        return calibration_record("not_requested", "batch_default", reason="Project is set to No Scale")
+    if override.get("method") == "no_scale":
+        return calibration_record("no_scale", "photo_override", reason="Marked as no scale")
 
-    Primary path: reads mm2_per_px2 from segmentation/metadata/*.json (BiRefNet output).
-    Fallback: scans original input images with scale_detect.scan_folder.
-    Returns path to scale_reference.json, or None when no scale found.
-    Skipped entirely when Project → "Scale reference in photo" is off (% only).
-    """
+    circle = override or meta.get("circle") or {}
+    from_original = bool(override)
+    source = "manual" if override else "segmentation"
+    if not override and circle.get("found") and circle.get("low_confidence"):
+        return calibration_record("invalid", source, reason="Circle detection uncertain")
+    if not override and not circle.get("found"):
+        circle = {}
+        if detect and original is not None:
+            from image_io import load_bgr
+            from scale_detect import _detect_blue_circle_bgr
+
+            from cv2 import error as CVError
+
+            source, from_original = "original_photo", True
+            try:
+                bgr = load_bgr(original)
+                if bgr is None:
+                    return calibration_record("failed", source, reason="Original photo could not be read")
+                circle = _detect_blue_circle_bgr(bgr) or {}
+            except (CVError, OSError, ValueError) as exc:
+                return calibration_record("failed", source, reason=f"Circle detection error: {exc}")
+            if circle.get("low_confidence"):
+                return calibration_record("invalid", source, reason="Circle detection uncertain")
+        if not circle:
+            status = "failed" if mode == "blue" or (detect and original is None) else "not_detected"
+            reason = "Original photo could not be located" if detect and original is None else "No circle detected"
+            return calibration_record(status, source, reason=reason)
+
+    published_interactively = meta.get("scale_calibration_source") == "interactive" or (
+        circle.get("known_diameter_mm") is not None and "original_size" not in meta and "scale_source" not in meta
+    )
+    if published_interactively and source == "segmentation":
+        source = "interactive"
+    known = positive_number(circle.get("known_diameter_mm")) if source in {"manual", "interactive"} else None
+    known = known or positive_number(state.birefnet_known_diameter_mm)
+    diameter = positive_number(circle.get("diameter_px"))
+    conversion = _white_bg_scale(meta, from_original=from_original)
+    if conversion is None:
+        return calibration_record("invalid", source, known, "Cannot map circle to the analysis image")
+    if not known or not diameter:
+        return calibration_record("invalid", source, known, "Invalid circle diameter")
+    try:
+        factor = positive_number((known / (diameter * conversion)) ** 2 / 100.0)
+    except ArithmeticError:
+        factor = None
+    if factor is None:
+        return calibration_record("invalid", source, known, "Invalid calibration")
+    return calibration_record("calibrated", source, known, factor=factor)
+
+
+def run_scale_detection(state: ProjectState, log: LogFn) -> Path | None:
+    """Resolve calibration independently for every crop and replace any prior scale file."""
+    from gui.paths import canonical_leaf_id, list_images
+
     out_root = state.output_path()
     if out_root is None:
         return None
-
-    if not state.remove_blue:
-        log("Scale: reference disabled in Project — reporting damage % only.")
-        return None
-
-    import json as _json
-    json_path = out_root / SCALE_JSON_NAME
     meta_dir = segmentation_dir(out_root) / "metadata"
+    source = state.input_path()
+    originals = {path.stem: path for path in list_images(source)} if source else {}
+    if source:
+        from segmentation.leafsnap_review import project_photo_id
 
-    scale_entries: dict[str, float] = {}
+        for kind in ("lab", "field"):
+            group = source / kind
+            if group.is_dir():
+                for species_dir in group.iterdir():
+                    for original in list_images(species_dir):
+                        originals[project_photo_id(original.relative_to(source).as_posix())] = original
     overrides = _load_circle_overrides(out_root)
+    entries = {}
+    for crop in list_images(white_bg_dir(out_root)):
+        key = canonical_leaf_id(crop.stem)
+        meta = read_json(meta_dir / f"{key}.json")
+        original_name = meta.get("source_image_name") or key
+        source_id = Path(original_name).stem
+        original = originals.get(key) or originals.get(source_id)
+        if original is None and "_leaf_" in source_id:
+            original = originals.get(source_id.rsplit("_leaf_", 1)[0])
+        override = overrides.get(original.stem if original else source_id, overrides.get(key, {}))
+        entry = _scale_for_crop(state, meta, override, original, detect=True)
+        rel = original.relative_to(source) if original is not None else None
+        classified = rel is not None and len(rel.parts) == 3 and rel.parts[0] in {"lab", "field"}
+        entry.update(project_scale_mode=state.batch_scale_mode(),
+                     source_filename=original.name if original else "",
+                     source_relative_path=rel.as_posix() if rel else "",
+                     species=rel.parts[1] if classified else "",
+                     acquisition_type=rel.parts[0] if classified else "")
+        entries[crop.name] = entry
+        if entry["calibration_status"] in {"failed", "invalid"}:
+            log(f"Scale warning: {crop.name}: {entry['calibration_reason']} (herbivory % only).")
+    path = scale_json_path(out_root)
+    write_json(path, entries)
+    from collections import Counter
 
-    # Primary: reuse circle detection already done by BiRefNet during segmentation
-    if meta_dir.is_dir():
-        meta_files = sorted(meta_dir.glob("*.json"))
-        if meta_files:
-            log(f"Scale: reading circle data from {len(meta_files)} segmentation metadata file(s)...")
-            n_manual = 0
-            for mf in meta_files:
-                try:
-                    meta = _json.loads(mf.read_text(encoding="utf-8"))
-                except (OSError, _json.JSONDecodeError):
-                    continue
-                image_id = meta.get("image_id", mf.stem)
-                # Segmentation crops to the leaf's bbox then resizes that crop into
-                # the white_bg image, while analyze_leaves.py counts area in white_bg
-                # pixels. Every cm²/px² therefore has to be divided by the squared
-                # linear factor for its own pixel space before being written out.
-                override = overrides.get(image_id)
-                if override:
-                    try:
-                        diameter_px = float(override["diameter_px"])
-                    except (KeyError, TypeError, ValueError):
-                        diameter_px = 0.0
-                    if not diameter_px > 0:
-                        log(f"Scale: ignoring manual dot for '{image_id}' — invalid diameter.")
-                        continue
-                    factor = _white_bg_scale(meta, from_original=True)
-                    if factor is None:
-                        log(
-                            f"Scale: skipping '{image_id}' — cannot map the manual dot "
-                            "into white_bg pixels."
-                        )
-                        continue
-                    known_area_mm2 = math.pi * (state.birefnet_known_diameter_mm / 2) ** 2
-                    circle_area_px = math.pi * (diameter_px / 2) ** 2
-                    cm2_per_px2 = (known_area_mm2 / circle_area_px) / 100.0  # mm² → cm²
-                    scale_entries[image_id] = cm2_per_px2 / factor ** 2
-                    n_manual += 1
-                else:
-                    circle = meta.get("circle", {})
-                    mm2_per_px2 = circle.get("mm2_per_px2")
-                    if mm2_per_px2 and circle.get("found"):
-                        factor = _white_bg_scale(meta, from_original=False)
-                        if factor is None:
-                            log(
-                                f"Scale: skipping '{image_id}' — segmentation metadata "
-                                "has no usable scale_factor."
-                            )
-                            continue
-                        cm2_per_px2 = (float(mm2_per_px2) / 100.0) / factor ** 2
-                        # Stored as bare stem; lookup_scale_factor handles extension/suffix variants
-                        scale_entries[image_id] = cm2_per_px2
-            detected = len(scale_entries)
-            manual_note = f" ({n_manual} manual override(s))" if n_manual else ""
-            log(f"Scale: blue dot found in {detected}/{len(meta_files)} image(s) via segmentation metadata{manual_note}.")
-            if detected == 0:
-                log("Scale: no blue dots in segmentation metadata — trying direct scan...")
-
-    # Fallback: scan original images when BiRefNet metadata has no circle data
-    if not scale_entries:
-        inp = state.input_path()
-        if inp is None:
-            log("Scale: no input folder set — skipping scale detection.")
-            return None
-        try:
-            import sys
-            sys.path.insert(0, str(REPO_ROOT))
-            from scale_detect import scan_folder  # noqa: E402
-        except ImportError as e:
-            log(f"WARNING: Could not import scale_detect: {e}")
-            return None
-        known_cm2 = state.scale_area_cm2
-        log(f"Scale: scanning {inp} for blue reference dots (known area={known_cm2} cm²)...")
-        results = scan_folder(inp, known_cm2=known_cm2)
-        detected = sum(1 for v in results.values() if v is not None)
-        log(f"Scale: found blue dot in {detected}/{len(results)} image(s).")
-        if detected == 0:
-            log("WARNING: No blue dots detected. Results will be reported as % only.")
-            return None
-        # scan_folder() measures the dot on the ORIGINAL photo, so every entry must
-        # be converted into white_bg-pixel space using that image's segmentation
-        # metadata. Without it the conversion is unknown, and emitting the
-        # original-space value would silently report wrong cm² areas.
-        scale_entries = {}
-        unmapped: list[str] = []
-        for image_name, cm2_per_px2_orig in results.items():
-            if cm2_per_px2_orig is None:
-                continue
-            meta = {}
-            mf = meta_dir / f"{Path(image_name).stem}.json"
-            if mf.is_file():
-                try:
-                    meta = _json.loads(mf.read_text(encoding="utf-8"))
-                except (OSError, _json.JSONDecodeError):
-                    meta = {}
-            factor = _white_bg_scale(meta, from_original=True)
-            if factor is None:
-                unmapped.append(image_name)
-                continue
-            scale_entries[image_name] = cm2_per_px2_orig / factor ** 2
-        if unmapped:
-            log(
-                f"WARNING: {len(unmapped)} image(s) have no usable segmentation metadata "
-                "to convert the blue dot into white_bg pixels — reported as % only."
-            )
-
-    if not scale_entries:
-        log("Scale: no scale data found — reporting % only.")
-        return None
-
-    out_data: dict = dict(scale_entries)
-
-    json_path.write_text(
-        _json.dumps(out_data, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-    log(f"Scale reference saved: {json_path}")
-    return json_path
+    counts = Counter(entry["calibration_status"] for entry in entries.values())
+    log("Scale report: " + (", ".join(f"{status}={count}" for status, count in sorted(counts.items()))
+                           if counts else "no analysis images"))
+    return path
 
 
 def scale_json_path(output_root: Path) -> Path:
@@ -582,13 +554,9 @@ def build_analyze_args(state: ProjectState) -> list[str]:
         args.extend(["--white-hole-brightness", str(state.white_hole_brightness)])
     if not state.superficial_damage:
         args.append("--no-superficial-damage")
-    # Scale file only when Project checkbox is on (else damage % only).
-    if state.remove_blue:
-        json_p = scale_json_path(out_root)
-        if json_p.is_file():
-            args.extend(["--scale-file", str(json_p)])
-        if state.report_area_cm2:
-            args.extend(["--scale-area-cm2", str(state.scale_area_cm2)])
+    json_p = scale_json_path(out_root)
+    if json_p.is_file():
+        args.extend(["--scale-file", str(json_p)])
     return args
 
 
@@ -612,10 +580,10 @@ def build_birefnet_args(
         "--known-diameter-mm", str(state.birefnet_known_diameter_mm),
         "--hybrid-mode", state.birefnet_hybrid_mode,
         "--seg-resolution", str(state.birefnet_seg_resolution),
-        "--output-size", str(state.segmentation_output_size()),
+        "--output-size", "0",
         "--agreement-threshold", str(state.birefnet_agreement_threshold),
     ]
-    if state.remove_blue:
+    if state.reports_physical_area():
         args.append("--remove-blue")
     else:
         args.append("--no-remove-blue")
@@ -642,9 +610,8 @@ def build_intact_args(state: ProjectState) -> list[str]:
         "--input", str(inp),
         "--output", str(seg),
         "--sat-min", "20",
-        "--close-k", "7",
         "--preview", "0",
-        "--output-size", str(state.segmentation_output_size() or 1024),
+        "--output-size", "0",
         "--scale-source", "original_photo",
     ]
 

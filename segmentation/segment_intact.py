@@ -3,12 +3,10 @@ Segmentation of intact leaves from white-background photographs.
 
 For each image:
   1. Otsu threshold on LAB-L channel  → separates non-white from background
-  2. Filter connected components by mean HSV saturation
-       high S  → green leaf tissue  (keep)
-       low  S  → cast shadow / gray artifact  (discard)
-  3. Keep the largest surviving component  → main leaf
-  4. Fill internal holes
-  5. Morphological closing to smooth the border
+  2. Drop low-saturation pixels (cast shadows, gray artifacts) and blue pixels
+     (scale dot)
+  3. Keep the largest connected component, plus any at least 2 % of its area
+  4. Recover interior tissue with evidence against the local substrate
 
 Outputs
 -------
@@ -31,7 +29,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from scipy.ndimage import binary_fill_holes
 from tqdm import tqdm
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -39,6 +36,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 from image_io import VALID_IMAGE_EXTENSIONS, load_bgr  # noqa: E402
 from segmentation.scale_metadata import write_scale_metadata  # noqa: E402
+from segmentation.birefnet_mobilesam.utils.leaf_prior import recover_enclosed_tissue  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -65,6 +63,8 @@ def segment_leaf_white_bg(
     sat_min: int = 15,
     close_k: int = 7,
     min_area_ratio: float = 0.001,
+    min_rel_area: float = 0.02,
+    audit: dict | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Segment the main leaf from a white-background image, avoiding shadows and blue dots.
 
@@ -72,14 +72,16 @@ def segment_leaf_white_bg(
     ----------
     image_bgr   : BGR image as read by cv2.imread.
     sat_min     : Pixel-level saturation threshold to help disconnect gray shadows.
-    close_k     : Morphological closing kernel size to smooth the contour.
+    close_k     : Retained for older callers. The physical contour is left intact.
     min_area_ratio : Minimum component area as fraction of image to be kept.
+    min_rel_area : Minimum component area as fraction of the largest component.
 
     Returns
     -------
     mask     : (H, W) uint8 binary mask, values {0, 255}.
     white_bg : (H, W, 3) uint8 BGR image with background set to white.
     """
+    del close_k
     h, w = image_bgr.shape[:2]
     img_area = h * w
 
@@ -92,11 +94,6 @@ def segment_leaf_white_bg(
     hsv = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2HSV)
     hue = hsv[:, :, 0]  # 0-179
     sat = hsv[:, :, 1]  # 0-255
-    
-    # a channel: green (<128) to magenta (>128)
-    a_chan = lab[:, :, 1].astype(np.float32)
-    # Greenness score per pixel: positive means greener
-    greenness = 128.0 - a_chan
 
     # Remove gray shadows: require a minimum saturation to be considered part of the leaf/foreground
     # This disconnects the shadow from the leaf before we find connected components.
@@ -114,52 +111,35 @@ def segment_leaf_white_bg(
         candidate_mask = (otsu_mask > 0) & (~blue_mask)
         candidate_mask = candidate_mask.astype(np.uint8) * 255
 
-    # -- Step 3: Score connected components to find the true leaf -----------
+    # -- Step 3: Select connected components by area -------------------------
+    # Colour is not used here: dry or brown laminae have negative greenness.
     n_labels, labels, stats, _ = cv2.connectedComponentsWithStats(
         candidate_mask, connectivity=8
     )
 
-    min_area = int(min_area_ratio * img_area)
-    best_label = -1
-    best_score = -1e9
-
-    for i in range(1, n_labels):
-        area = int(stats[i, cv2.CC_STAT_AREA])
-        if area < min_area:
-            continue
-            
-        comp_pixels = labels == i
-        
-        # Calculate mean greenness
-        mean_greenness = float(greenness[comp_pixels].mean())
-        
-        # Score = Area * Greenness
-        # A green leaf will have high positive greenness (e.g. +10 to +40)
-        # A yellow shadow will have near zero or negative greenness.
-        score = area * mean_greenness
-        
-        if score > best_score:
-            best_score = score
-            best_label = i
-
     leaf_mask = np.zeros((h, w), dtype=np.uint8)
-    
-    if best_label > 0:
-        leaf_mask[labels == best_label] = 255
-    elif n_labels > 1:
-        # Fallback if everything scored poorly: just take the largest area
-        largest = max(range(1, n_labels), key=lambda i: stats[i, cv2.CC_STAT_AREA])
-        leaf_mask[labels == largest] = 255
 
-    # -- Step 4: fill internal holes ----------------------------------------
-    filled = binary_fill_holes(leaf_mask > 0).astype(np.uint8) * 255
+    if n_labels > 1:
+        areas = stats[1:, cv2.CC_STAT_AREA]
+        largest = int(areas.max())
+        # Keep the largest component plus any at least min_rel_area of its size.
+        min_area = max(
+            min(int(min_area_ratio * img_area), largest),
+            min_rel_area * largest,
+        )
+        keep = np.flatnonzero(areas >= min_area) + 1
+        leaf_mask[np.isin(labels, keep)] = 255
 
-    # -- Step 5: morphological closing to smooth jagged edges ---------------
-    # Since we removed shadows, the edge might be jagged. We use closing.
-    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (close_k, close_k))
-    mask = cv2.morphologyEx(filled, cv2.MORPH_CLOSE, k, iterations=2)
+    visible = leaf_mask > 0
+    recovered = recover_enclosed_tissue(image_bgr, visible, excluded=blue_mask, audit=audit)
+    if audit is not None:
+        if visible[0, :].any() or visible[-1, :].any() or visible[:, 0].any() or visible[:, -1].any():
+            audit["review_required"] = True
+            audit.setdefault("abstain_reasons", []).append("foreground_touches_image_border")
+        audit["recovered_enclosed_tissue_px"] = int(np.count_nonzero(recovered & ~visible))
+    mask = recovered.astype(np.uint8) * 255
 
-    # -- Step 6: compose white-background image -----------------------------
+    # -- Step 5: compose white-background image -----------------------------
     white_bg = image_bgr.copy()
     white_bg[mask == 0] = 255
 
@@ -177,9 +157,10 @@ def process_batch(
     sat_min: int = 20,
     close_k: int = 7,
     preview: int = 0,
-    output_size: int = 768,
+    output_size: int = 0,
     scale_source: str = "original_photo",
     exts: tuple[str, ...] = tuple(VALID_IMAGE_EXTENSIONS),
+    journal_path: Path | None = None,
 ) -> None:
     masks_dir    = output_dir / "masks"
     whitebg_dir  = output_dir / "white_bg"
@@ -187,17 +168,22 @@ def process_batch(
     masks_dir.mkdir(parents=True, exist_ok=True)
     whitebg_dir.mkdir(parents=True, exist_ok=True)
     metadata_dir.mkdir(parents=True, exist_ok=True)
+    visible_dir = output_dir / "visible_masks"
+    visible_dir.mkdir(parents=True, exist_ok=True)
 
     image_files = sorted(
         f for f in input_dir.iterdir()
-        if f.suffix.lower() in exts
+        if f.is_file() and f.suffix.lower() in exts
     )
     if not image_files:
         print(f"No images found in {input_dir}")
         return
 
-    print(f"Found {len(image_files)} images  |  sat_min={sat_min}  close_k={close_k}")
+    print(f"Found {len(image_files)} images  |  sat_min={sat_min}")
 
+    from gui.batch_journal import BatchJournal, file_stamp
+
+    journal = BatchJournal(journal_path) if journal_path else None
     failed = []
 
     for img_path in tqdm(image_files, desc="Segmenting", unit="img"):
@@ -206,28 +192,57 @@ def process_batch(
         meta_out    = metadata_dir / f"{img_path.stem}.json"
 
         # Skip already processed (metadata included, so scale stays recoverable)
-        if mask_out.exists() and whitebg_out.exists() and meta_out.exists():
+        visible_out = visible_dir / mask_out.name
+        outputs = (mask_out, whitebg_out, meta_out, visible_out)
+        signature = BatchJournal.signature(file_stamp(img_path), "intact-visible-v2", sat_min,
+                                           output_size, scale_source)
+        if journal and journal.lookup("Segmentation", img_path.name, signature, outputs):
+            continue
+        if journal:
+            journal.save("Segmentation", img_path.name, signature, "Running")
+        if journal is None and all(path.exists() for path in outputs[:3]):
             continue
 
         img = load_bgr(img_path)
         if img is None:
             failed.append(img_path.name)
+            if journal:
+                journal.save("Segmentation", img_path.name, signature, "Failed", "Unreadable image")
             continue
 
         try:
+            audit = {}
             mask, white_bg = segment_leaf_white_bg(
-                img, sat_min=sat_min, close_k=close_k
+                img, sat_min=sat_min, close_k=close_k, audit=audit
             )
         except Exception as exc:
             failed.append(f"{img_path.name} ({exc})")
+            if journal:
+                journal.save("Segmentation", img_path.name, signature, "Failed", str(exc))
             continue
 
         src_h, src_w = white_bg.shape[:2]
         if output_size > 0:
-            mask     = _resize_to_max(mask,     output_size)
+            mask = _resize_to_max(mask, output_size)
             white_bg = _resize_to_max(white_bg, output_size)
-        cv2.imwrite(str(mask_out),    mask)
-        cv2.imwrite(str(whitebg_out), white_bg)
+            # Area interpolation creates gray edge pixels. Store the same
+            # foreground used by the downstream mask readers, as binary PNG.
+            _, mask = cv2.threshold(mask, 127, 255, cv2.THRESH_BINARY)
+            white_bg[mask == 0] = 255
+        if not mask.any():
+            reason = "Otsu + LAB did not detect a leaf in this photo"
+            failed.append(f"{img_path.name} ({reason})")
+            if journal:
+                journal.save("Segmentation", img_path.name, signature, "Failed", reason)
+            continue
+        mask_written = cv2.imwrite(str(mask_out), mask)
+        image_written = cv2.imwrite(str(whitebg_out), white_bg)
+        visible_written = cv2.imwrite(str(visible_out), mask)
+        if not (mask_written and image_written and visible_written):
+            failed.append(f"{img_path.name} (Could not write output)")
+            if journal:
+                journal.save("Segmentation", img_path.name, signature, "Failed", "Could not write output")
+            continue
         out_h, out_w = white_bg.shape[:2]
         write_scale_metadata(
             meta_out,
@@ -237,7 +252,12 @@ def process_batch(
             scale_factor=out_w / float(src_w),
             scale_source=scale_source,
             output_path=whitebg_out,
+            segmentation=audit,
         )
+        if journal:
+            status = "Review" if audit.get("review_required") else "Done"
+            journal.save("Segmentation", img_path.name, signature, status,
+                         ", ".join(audit.get("abstain_reasons", [])), payload=whitebg_out.name)
 
     if failed:
         print(f"\nFailed ({len(failed)}): {failed[:10]}{'...' if len(failed)>10 else ''}")
@@ -330,14 +350,14 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--close-k", type=int, default=7,
-        help="Morphological closing kernel size. Larger = smoother contour.",
+        help="Legacy option retained for command-line compatibility.",
     )
     parser.add_argument(
         "--preview", type=int, default=25,
         help="Save a grid of N random results for visual QC. 0 = skip.",
     )
     parser.add_argument(
-        "--output-size", type=int, default=768,
+        "--output-size", type=int, default=0,
         help="Resize output so longest side = N px (0 = native resolution).",
     )
     parser.add_argument(
@@ -345,6 +365,7 @@ if __name__ == "__main__":
         default="original_photo",
         help="Whether --input holds the user's photos or images derived from them.",
     )
+    parser.add_argument("--batch-journal", type=Path)
     args = parser.parse_args()
 
     process_batch(
@@ -355,4 +376,5 @@ if __name__ == "__main__":
         preview      = args.preview,
         output_size  = args.output_size,
         scale_source = args.scale_source,
+        journal_path = args.batch_journal,
     )

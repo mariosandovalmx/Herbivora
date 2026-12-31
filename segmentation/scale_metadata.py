@@ -23,6 +23,7 @@ def write_scale_metadata(
     scale_factor: float,
     scale_source: str = "original_photo",
     output_path: Path | None = None,
+    segmentation: dict | None = None,
 ) -> None:
     """Write the metadata JSON describing one source image → white_bg mapping.
 
@@ -42,5 +43,7 @@ def write_scale_metadata(
     }
     if output_path is not None:
         meta["output_path"] = str(output_path)
+    if segmentation is not None:
+        meta["segmentation"] = segmentation
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")

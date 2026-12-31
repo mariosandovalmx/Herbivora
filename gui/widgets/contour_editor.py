@@ -707,9 +707,25 @@ class ContourEditorCarousel(ImageCarousel):
                 seg_mask = masks_dir(out) / f"{leaf_id}_mask.png"
                 seg_mask.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(self._mask_path, seg_mask)
+                self._record_batch_edit(out, seg_mask)
             self._contour_dirty = False
         except OSError:
             pass
+
+    def _record_batch_edit(self, output, seg_mask):
+        from sqlite3 import Error
+
+        from gui.batch_journal import BatchJournal, batch_database
+
+        source = self._state.input_path()
+        if source is not None:
+            journal = batch_database(source, output)
+            if journal.is_file():
+                try:
+                    BatchJournal(journal).record_contour_edit(self._white_bg_path, seg_mask)
+                except Error:
+                    # The edited files are already saved. A busy journal can be retried on the next edit.
+                    pass
 
     def _flush_persist(self) -> None:
         self._flush_contour_persist()

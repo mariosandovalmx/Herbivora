@@ -6,6 +6,9 @@ import shutil
 import sys
 from pathlib import Path
 import re
+from tempfile import NamedTemporaryFile
+
+from gui.sample_datasets import SampleDataset
 
 
 def app_root() -> Path:
@@ -100,11 +103,17 @@ def resolve_unet_shape_for_state(state) -> Path:
                 return custom_p
 
     return resolve_unet_shape_checkpoint(morph, fallback=default_p)
-SEGMENT_METHOD_CHOICES = ("birefnet_mobilesam", "intact", "interactive_mobilesam")
+SEGMENT_METHOD_CHOICES = ("birefnet_mobilesam", "intact", "interactive_mobilesam", "mobilesam_auto")
 SEGMENT_METHOD_LABELS = {
-    "birefnet_mobilesam": "A. BiRefNet + MobileSAM [RECOMMENDED]",
-    "intact": "B. Otsu + LAB [FAST]",
-    "interactive_mobilesam": "C. Interactive segmentation",
+    "birefnet_mobilesam": "BiRefNet + MobileSAM [RECOMMENDED]",
+    "intact": "Otsu + LAB [FAST]",
+    "interactive_mobilesam": "Interactive segmentation",
+    "mobilesam_auto": "MobileSAM automatic",
+}
+# Headings of the segmentation method menus, in display order.
+SEGMENT_METHOD_GROUPS = {
+    "Auto": ("birefnet_mobilesam", "intact", "mobilesam_auto"),
+    "Manual": ("interactive_mobilesam",),
 }
 
 # Fixed canvas / inference size for Segmentation → Contour → Analysis.
@@ -205,53 +214,30 @@ def list_images(folder: Path) -> list[Path]:
     )
 
 
-# Bundled demo photos (Project tab → Use sample images). Only top-level JPEGs.
-DEMO_IMAGES_DIRNAME = "test_imgs"
-_DEMO_PHOTO_SUFFIXES = {".jpg", ".jpeg"}
-
-
-def _demo_photos(folder: Path) -> list[Path]:
-    if not folder.is_dir():
-        return []
-    return sorted(
-        (
-            p
-            for p in folder.iterdir()
-            if p.is_file() and p.suffix.lower() in _DEMO_PHOTO_SUFFIXES
-        ),
-        key=_natural_key,
-    )
-
-
-def demo_images_source_dir() -> Path | None:
-    """Packaged demo folder (bundle first, then the writable app root)."""
-    for root in (bundle_root(), app_root()):
-        candidate = root / DEMO_IMAGES_DIRNAME
-        if _demo_photos(candidate):
-            return candidate
-    return None
-
-
-def ensure_demo_images_dir() -> Path | None:
-    """Return a writable folder with the bundled sample photos.
-
-    Copies (or restores) the top-level JPEGs from the package into
-    ``app_root()/test_imgs`` so the Project-tab button always has the same
-    photos, including after the user deleted them from a previous trial.
-    """
-    src = demo_images_source_dir()
-    if src is None:
-        return None
-    dest = app_root() / DEMO_IMAGES_DIRNAME
+def ensure_demo_images_dir(dataset: SampleDataset) -> Path:
+    """Restore only managed photos, leaving all per-run results in place."""
+    sources = dataset.sources(bundle_root())
+    root = app_root() / "sample_runs"
+    dest = root / dataset.mode
+    if root.resolve() != root or dest.resolve() != dest:
+        raise OSError(f"Expected an independent sample folder at {dest}")
     dest.mkdir(parents=True, exist_ok=True)
-    for photo in _demo_photos(src):
-        target = dest / photo.name
-        if photo.resolve() == target.resolve():
+    if {p.name for p in list_images(dest)} - set(dataset.photos):
+        raise OSError(f"Move unrelated photos out of {dest} before loading this sample.")
+    for source in sources:
+        target = dest / source.name
+        if target.is_symlink():
+            raise OSError(f"Unexpected sample link: {target}")
+        if target.is_file() and target.read_bytes() == source.read_bytes():
             continue
-        if not target.exists() or target.stat().st_size != photo.stat().st_size:
-            shutil.copy2(photo, target)
-    if not _demo_photos(dest):
-        return None
+        # Replace atomically so interrupted restores cannot truncate a photo.
+        with NamedTemporaryFile(dir=dest, delete=False) as tmp:
+            temp = Path(tmp.name)
+        try:
+            shutil.copyfile(source, temp)
+            temp.replace(target)
+        finally:
+            temp.unlink(missing_ok=True)
     return dest
 
 

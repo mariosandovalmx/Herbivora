@@ -1,0 +1,22 @@
+{
+  "fields": [
+    {"name": "image_id", "required": true, "description": "Unique identifier, stable across reruns."},
+    {"name": "source_dataset", "required": true, "description": "Source name from config.yaml."},
+    {"name": "leaf_id", "required": true, "description": "Biological leaf. For Flavia this equals the file stem."},
+    {"name": "species", "required": true, "description": "Scientific name. PENDING is rejected."},
+    {"name": "plant_id", "required": true, "description": "Plant replicate. A plant cannot occur in two groups."},
+    {"name": "session_id", "required": true, "description": "Photography session. A session cannot occur in two groups."},
+    {"name": "group_id", "required": true, "description": "Split unit. For Flavia it must equal leaf_id."},
+    {"name": "image_path", "required": true, "description": "Absolute path of the RGB image."},
+    {"name": "annotation_path", "required": "except Flavia", "description": "AnyLabeling JSON. Empty only for intact Flavia leaves."},
+    {"name": "use_authorized", "required": true, "description": "yes, true, or 1 after the author confirms permission."},
+    {"name": "split_role", "required": true, "description": "trainable or locked_external."},
+    {"name": "notes", "required": false, "description": "Free text. Do not use this field to bypass a validation error."}
+  ],
+  "forbidden_inputs": [
+    "Any existing train/validation/test directory created before the leaf split",
+    "Sample-level augmented copies",
+    "Pseudo-labels produced by an earlier model",
+    "Mimosa benchmark images inside a trainable source"
+  ]
+}

@@ -20,7 +20,7 @@ The first-time setup:
 
 1. Ensures Python (Windows: private per-user install if needed)
 2. Creates `.venv`
-3. Auto-detects NVIDIA GPU → CUDA 12.4, else CPU (macOS: default wheels + MPS)
+3. Auto-detects NVIDIA GPU → CUDA wheels matched to the driver, else CPU (macOS: default wheels + MPS)
 4. Installs `requirements.txt`
 5. Downloads models (~226 MB)
 6. Creates platform shortcuts when installing from source (the macOS DMG already contains `Herbivora.app`)
@@ -36,7 +36,7 @@ Full walkthrough: **[USER_GUIDE.md](USER_GUIDE.md)**.
 | Script | When |
 |--------|------|
 | `Install_CPU.bat` | Force CPU |
-| `Install_CUDA.bat` | Force CUDA 12.4 |
+| `Install_CUDA.bat` | Force CUDA wheels matched to the NVIDIA driver |
 | `Install.bat` | Menu |
 | `python packaging/bootstrap_install.py --yes --flavor auto` | Console bootstrap |
 
@@ -53,7 +53,9 @@ chmod +x install.sh herbivora.sh Install_Herbivora.command
 python -m venv .venv
 # Pick ONE Torch install — see https://pytorch.org
 .venv/bin/pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-# .venv/bin/pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+# .venv/bin/python torch_device.py --flavor cuda
+# After requirements.txt, restore the GPU wheels:
+# .venv/bin/python torch_device.py --flavor cuda --force
 # macOS: .venv/bin/pip install torch torchvision
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python download_models.py

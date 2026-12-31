@@ -6,7 +6,11 @@ import csv
 import json
 from pathlib import Path
 
-from damage_classes import DAMAGE_SCHEMA, damage_export_fields
+from gui.calibration import CALIBRATION_FIELDS, REPORT_FIELDS, positive_number
+
+from damage_classes import (
+    ANALYSIS_SCHEMA, DAMAGE_SCHEMA, analysis_export_fields, analysis_herbivory, damage_export_fields,
+)
 
 # Keep in sync with analyze_leaves.DAMAGE_PCT_DECIMALS
 _DAMAGE_PCT_DECIMALS = 3
@@ -89,8 +93,10 @@ def build_measurement_rows(
     analyzed_dir: Path,
     *,
     include_cm2: bool,
+    project_scale_mode: str | None = None,
 ) -> list[dict]:
     """Read results.csv (+ optional *_meta.json) into export rows."""
+    include_cm2 = include_cm2 and project_scale_mode != "none"
     analyzed_dir = Path(analyzed_dir)
     csv_path = analyzed_dir / "results.csv"
     if not csv_path.is_file():
@@ -107,6 +113,29 @@ def build_measurement_rows(
             continue
 
         meta = _load_meta(analyzed_dir, image_name)
+        calibration = {field: raw.get(field) or (meta or {}).get(field) or "" for field in (*REPORT_FIELDS, *CALIBRATION_FIELDS)}
+        if not calibration["calibration_status"]:
+            old_scale = (meta or {}).get("scale_cm2_per_px") or raw.get("scale_cm2_per_px") or raw.get("leaf_area_cm2")
+            calibration["calibration_status"] = "calibrated" if positive_number(old_scale) else "unknown"
+        if project_scale_mode == "none":
+            calibration.update(project_scale_mode="none", calibration_status="not_requested",
+                               calibration_source="batch_default", calibration_diameter_mm="",
+                               calibration_reason="Project is set to No Scale")
+        if raw.get("damage_schema") == ANALYSIS_SCHEMA:
+            fields = _named_fieldnames(include_cm2)
+            row = {key: raw.get(key, "") for key in fields}
+            scale = _safe_float((meta or {}).get("scale_cm2_per_px"))
+            if scale is not None and scale <= 0:
+                scale = None
+            herbivory = analysis_herbivory(raw, row["leaf_area_px"], scale)
+            for unit in (("px", "pct", "cm2") if include_cm2 else ("px", "pct")):
+                row[f"herbivory_{unit}"] = herbivory[f"herbivory_{unit}"]
+                row[f"damage_{unit}"] = herbivory[f"herbivory_{unit}"]
+            if include_cm2:
+                row["scale_cm2_per_px"] = scale or ""
+            _apply_calibration(row, calibration)
+            rows.append(row)
+            continue
         versioned = raw.get("damage_schema") == DAMAGE_SCHEMA
 
         if meta is not None:
@@ -205,10 +234,26 @@ def build_measurement_rows(
                 else:
                     row[f"{name}_cm2"] = ""
 
+        _apply_calibration(row, calibration)
         rows.append(row)
 
     rows.sort(key=lambda r: str(r.get("image_name", "")))
     return rows
+
+
+def _apply_calibration(row, calibration):
+    row.update(calibration)
+    if calibration["calibration_status"] not in {"calibrated", "unknown"}:
+        for field in row:
+            if field.endswith("_cm2") or field == "scale_cm2_per_px":
+                row[field] = ""
+
+
+def _named_fieldnames(include_cm2: bool) -> list[str]:
+    fields = ["image_name", "leaf_area_px", "damage_px", "damage_pct"]
+    if include_cm2:
+        fields.extend(("scale_cm2_per_px", "leaf_area_cm2", "damage_cm2"))
+    return fields + analysis_export_fields(include_cm2=include_cm2)
 
 
 def measurement_fieldnames(*, include_cm2: bool, include_damage_classes: bool = False) -> list[str]:
@@ -231,6 +276,11 @@ def write_measurements(path: Path, rows: list[dict], *, include_cm2: bool) -> No
         include_cm2=include_cm2,
         include_damage_classes=any(row.get("damage_schema") == DAMAGE_SCHEMA for row in rows),
     )
+    if all(row.get("damage_schema") == ANALYSIS_SCHEMA for row in rows):
+        fieldnames = _named_fieldnames(include_cm2)
+    elif any(row.get("damage_schema") == ANALYSIS_SCHEMA for row in rows):
+        fieldnames = list(dict.fromkeys((*fieldnames, *_named_fieldnames(include_cm2))))
+    fieldnames.extend(field for field in (*REPORT_FIELDS, *CALIBRATION_FIELDS) if field not in fieldnames)
     delimiter = "\t" if path.suffix.lower() == ".txt" else ","
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -244,3 +294,37 @@ def write_measurements(path: Path, rows: list[dict], *, include_cm2: bool) -> No
         writer.writeheader()
         for row in rows:
             writer.writerow({k: row.get(k, "") for k in fieldnames})
+
+
+def write_readable_measurements(path: Path, rows: list[dict], *, percentages: bool, areas: bool) -> None:
+    """Write the user-facing Analysis report. Missing measurements stay blank."""
+    if not rows or not (percentages or areas):
+        raise ValueError("Select at least one measurement type and run Analysis first.")
+
+    columns = [("image_name", "Image")]
+    if areas:
+        columns.extend((("calibration_status", "Calibration status"), ("leaf_area_cm2", "Leaf area (cm²)")))
+    classes = (
+        ("herbivory", "damage", "Total herbivory"),
+        ("marginal_damage", "marginal_loss", "Margin damage"),
+        ("lamina_damage", "internal_loss", "Lamina damage"),
+        ("necrotic_damage", "class_necrosis", "Necrotic damage"),
+    )
+    units = []
+    if percentages:
+        units.append(("pct", "%"))
+    if areas:
+        units.append(("cm2", "cm²"))
+    headings = [title for _, title in columns]
+    headings.extend(f"{label} ({unit})" for _, _, label in classes for _, unit in units)
+    delimiter = "\t" if path.suffix.lower() == ".txt" else ","
+    with path.open("w", newline="", encoding="utf-8-sig") as stream:
+        writer = csv.writer(stream, delimiter=delimiter)
+        writer.writerow(headings)
+        for row in rows:
+            named = row.get("damage_schema") == ANALYSIS_SCHEMA
+            values = [row.get(key, "") for key, _ in columns]
+            for primary, legacy, _ in classes:
+                prefix = primary if named else legacy
+                values.extend(row.get(f"{prefix}_{suffix}", "") for suffix, _ in units)
+            writer.writerow(values)

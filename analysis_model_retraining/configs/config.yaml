@@ -1,0 +1,139 @@
+# Analysis retraining configuration.
+# Replace every PENDING value. Do not point this file at an old sample-level split.
+
+run_id: analysis_v6_grouped
+seed: 42
+device: cuda
+
+model:
+  architecture: Unet
+  encoder_name: resnet34
+  encoder_weights: imagenet
+  in_channels: 3
+  classes: 6
+  activation: null
+  image_size: 1024
+
+loss:
+  name: cross_entropy
+  role: primary
+  class_weights: [0.5, 4.0, 4.0, 4.0, 3.0, 1.0]
+
+optimizer:
+  name: AdamW
+  learning_rate: 0.0001
+  weight_decay: 0.01
+  eta_min: 0.000001
+
+split:
+  unit: group_before_variants
+  ratios:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+
+selection:
+  primary: mean_lesion_iou
+  tie_breaker: marginal_iou
+  uses_test: false
+
+flavia:
+  expected_leaves: 1823
+  allow_unexpected_count: true
+  unexpected_count_decision_note: "Eighty-four leaves fail the historical 256-pixel tissue gate. Leaves 2284 and 2543 pass it but fail the full-resolution leaf-fraction gate, so curation records 1821 staged leaves."
+
+external:
+  expected_images: 30
+  allow_unexpected_count: false
+  unexpected_count_decision_note: ""
+
+sources:
+  - name: Flavia
+    kind: flavia
+    path: D:\Herbivory_software\Photos_datasets_online\Leaves
+  - name: real_white_bg
+    kind: annotated
+    path: D:\Herbivory_software\Anylabeling- labeled_leaves&software\train
+  - name: JP
+    kind: annotated
+    path: D:\Herbivory_software\Anylabeling- labeled_leaves&software\train_herbivorymodel2_JP
+  - name: CornellBG
+    kind: annotated
+    path: D:\Herbivory_software\Anylabeling- labeled_leaves&software\train_herbivorymodel3_CornellBG
+  - name: ClemenceMaiz
+    kind: annotated
+    path: D:\Herbivory_software\Anylabeling- labeled_leaves&software\train_herbivorymodel4_ClemenceMaiz
+  - name: Mimosa
+    kind: locked_external
+    path: D:\Herbivory_software\Anylabeling- labeled_leaves&software\anylabeling_ground-truth
+
+omitted_sources: []
+omitted_sources_decision_note: ""
+
+annotations:
+  draw_order: [undamaged_leaf, necrotic_damage, lamina_damage, marginal_damage, frass_or_dirt]
+  label_aliases:
+    background: background
+    marginal_damage: marginal_damage
+    margin: marginal_damage
+    lamina_damage: lamina_damage
+    internal_damage: lamina_damage
+    necrotic_damage: necrotic_damage
+    necrosis: necrotic_damage
+    frass_or_dirt: frass_or_dirt
+    frass: frass_or_dirt
+    dirt: frass_or_dirt
+    undamaged_leaf: undamaged_leaf
+    undamaged: undamaged_leaf
+    healthy: undamaged_leaf
+
+synthetic:
+  variants_per_leaf: 3
+  max_attempts: 12
+  white_threshold: 245
+  corner_px: 10
+  erosion_fraction: 0.02
+  radius_fraction_min: 0.02
+  radius_fraction_max: 0.06
+  polygons_min: 1
+  polygons_max: 6
+  circles_min: 5
+  circles_max: 20
+  bites_min: 1
+  bites_max: 6
+  frass_min: 1
+  frass_max: 8
+  frass_rgb: [80, 55, 35]
+
+audit:
+  near_duplicate_hamming: 4
+  hash_block_size: 64
+  accept_reviewed_near_duplicates: false
+
+training:
+  amp: true
+  num_workers: 0
+  grad_clip_norm: 1.0
+
+stages:
+  pretrain:
+    max_epochs: 40
+    patience: 10
+    batch_size: 2
+    grad_accumulation: 1
+    seed_offset: 0
+    resume: true
+  finetune:
+    max_epochs: 40
+    patience: 10
+    batch_size: 2
+    grad_accumulation: 1
+    seed_offset: 1000
+    resume: true
+
+evaluation:
+  bootstrap_replicates: 2000
+  pixels_per_image: 20000
+
+paths:
+  output_root: outputs

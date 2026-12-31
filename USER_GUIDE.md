@@ -56,7 +56,7 @@ A Hugging Face account is **not** required to download the public model weights.
 
 | Detection | Result |
 |-----------|--------|
-| `nvidia-smi` works | Installs PyTorch **CUDA 12.4** |
+| `nvidia-smi` works | Installs a CUDA PyTorch build matched to the NVIDIA driver |
 | No NVIDIA GPU / detection fails | Installs **CPU** PyTorch |
 | You choose **CPU only** in the GUI | Forces CPU |
 | You choose **NVIDIA CUDA** | Forces CUDA (needs a working NVIDIA driver) |
@@ -133,7 +133,7 @@ chmod +x Install_Herbivora.command install.sh herbivora.sh
 # or: ./install.sh
 ```
 
-CUDA is selected automatically if `nvidia-smi` works; otherwise CPU wheels are installed.
+CUDA is selected automatically if `nvidia-smi` works; otherwise CPU wheels are installed. After the other packages, the installer restores the GPU PyTorch build so later pip installs cannot replace it with the CPU wheel.
 
 Launch with:
 
@@ -142,6 +142,31 @@ Launch with:
 ```
 
 ---
+
+## Try a sample dataset
+
+In **Project**, open **Use sample images ▾** and choose one set. You can also
+Tab to the button, press Enter or Space, use the arrow keys and press Enter.
+Press Esc or click outside the menu to dismiss it.
+
+| Dataset | Photos | Expected measurements | Input and output under the application folder |
+|---|---:|---|---|
+| No scale | 3 | % only | `sample_runs/none/` |
+| Blue circle / scale | 7 | % + cm² with valid calibration | `sample_runs/blue/` |
+| Mixed batch | 13 | % for all, cm² where calibrated | `sample_runs/mixed/` |
+
+The selection sets the batch scale mode, turns off **Skip segmentation** and
+**Multiple leaves per photo**, and refreshes the preview. Check the existing
+**Default circle diameter (mm)** against the real reference before interpreting
+areas. Selecting a sample keeps the current diameter. Follow steps 4–6 below
+to process the photos. Wait for any running job to finish or cancel it before
+switching sets.
+
+Each set runs inside its own `sample_runs` folder, which holds the sample photos
+and their results. Do not edit or delete the photos. Choosing the same set again
+keeps previous results. Keep personal photos elsewhere. The packaged application
+restores a missing or changed sample photo. In a source download, restore it from
+the distribution. Other sets remain available.
 
 ## After installation — first analysis
 
@@ -159,12 +184,128 @@ Launch with:
    - `results.csv`
    - `*_analyzed.jpg` overlays
 
+### Review or reopen a batch
+
+- **Review current batch** opens the progress panel for the input and output folders selected in **Project**.
+- **Reopen last batch** restores the last saved batch's folders and settings and opens its progress panel.
+
+Neither button starts processing automatically. To continue, go to **Segmentation**, **Contour / ROI**, or **Analysis** and click the Run button for that stage.
+
+In batch review, **Advisory** means the saved segmentation image and mask passed
+basic file checks, but the model could not classify an enclosed gap as background
+or tissue with confidence. The mask is retained. **Review** flags other uncertainty,
+**Failed** records an unusable output or processing error, and **Stale** means an
+input changed since the result was produced. Select the stage to read its details.
+
+### Reading the damage preview
+
+The Analysis table uses colored circles for margin damage (orange), lamina
+damage (blue), and necrotic damage (reddish purple). **Total herbivory** is in bold.
+A dash indicates a missing measurement. Previously saved JPGs retain their original colors.
+
+Use the viewer menu to switch between **Analyzed Results**, **Contour / ROI**,
+and **Segmented leaf (white background)**. The last two are read-only views of
+the saved Contour overlay and the Segmentation image. The measurements table
+shows saved Analysis results for the selected leaf in any of the three views.
+
+Use **Export measurements** to save an Excel-readable CSV. The export follows
+the scale setting in **Project**. **No Scale** exports percentages. **Blue Circle / Scale**
+and **Mixed Batch** include percentages and calibrated areas in cm².
+The report groups the columns by damage type and leaves missing measurements blank.
+Keep the original `analyzed/results.csv` with the project data for resuming Analysis.
+
+### Checking tissue masks after automatic segmentation
+
+Methods **A. BiRefNet + MobileSAM**, **B. Otsu + LAB** and **D. MobileSAM automatic** save masks on the
+original, EXIF-oriented image grid. The mask marks physically present tissue.
+The paired PNG keeps the original colors inside the mask and uses white
+elsewhere. The tissue mask remains available in `segmentation/visible_masks`
+after **Contour / ROI** publishes the reconstructed outline for **Analysis**.
+
+Check the **Masks** and **Leaves (white_bg)** views before running **Contour / ROI**.
+A review notice means that the method found an ambiguous interior gap or a
+foreground region touching the image border. The metadata JSON records the
+reason and the largest suspect regions in source pixel coordinates. Compare with
+the original. If necessary, use **Re-analyze this photo → C. Interactive
+segmentation** and then regenerate **Contour / ROI** and **Analysis** for that
+photo. For Otsu + LAB, cast shadows or clutter that connect to the leaf may need
+interactive correction. Use the original photo to check tissue that is nearly
+the same color as the substrate. Analysis classifies necrosis separately.
+
+### Method menu
+
+The **Segmentation method** menu and the **Re-analyze this photo** menu list the
+methods under two headings. **Auto** holds A, B and D, which need no clicks.
+**Manual** holds C, where you mark each leaf.
+
+### MobileSAM automatic
+
+Choose **D. MobileSAM automatic** in **Segmentation method** to segment one leaf
+per photo without clicks. MobileSAM finds the leaf, and the paper color around it
+decides which small holes are open. When a photo looks uncertain, BiRefNet checks
+it a second time. That check is slower, mainly without a GPU.
+
+Uncertain photos have status **Review** in **Review current batch**, with the
+reason. Compare them with the original. To correct one, use **Re-analyze this
+photo → C. Interactive segmentation**. Also inspect the other masks, because small
+errors can remain without a flag, such as a sliver of shadow inside a hole or a
+small false hole where a glossy leaf reflects light.
+
+The method was selected on photos with plain or backlit paper. It is not tested on
+textured backgrounds or touching leaves.
+
+### Interactive MobileSAM review
+
+Choose **C. Interactive segmentation** in **Segmentation method** after setting the
+Project input and output folders. Click **Run segmentation** to open the project
+review with the MobileSAM checkpoint selected in Project. The reviewer handles point selection for one photo or a queue. The separate
+**Multiple leaves per photo** project mode has its own controls for identifying individual leaves.
+
+At the top of the review window, choose **Only Leaf** or **Leaf + Scale** before accepting the mask. For **Leaf + Scale**, select the leaf normally, then choose **Blue Circle** and click the center of the reference sticker. Inspect the blue outline and click again to refine it. Enter the actual sticker diameter in millimeters in the review window. The project setting supplies the initial value. Analysis uses the diameter saved with each accepted photo. A calibrated review requires a valid circle before acceptance and saves the calibration separately from the leaf mask.
+
+Left-click the leaf to add foreground points, and right-click the background to add
+background points. Inspect the overlay or white-background preview, choose a candidate,
+and use **Remove Point**, **Undo**, or **Reset Selection** to make corrections.
+**Accept and Next** saves the approved mask in the project review database. **Skip** and
+the navigation controls also preserve progress. Open the same project to resume.
+
+In **Ready to Process**, choose **Process and Add** to export accepted pairs, or
+**Review Again** to continue reviewing. When all accepted pairs are saved, Herbivora
+closes the project review and selects **Leaves (white_bg)** in the carousel. The paired PNGs retain the dimensions of
+the oriented original and go into the standard `segmentation/white_bg` and
+`segmentation/masks` folders for Contour / ROI and Analysis. For projects with
+`lab/<species>` and `field/<species>` input, the review also keeps classified
+pairs under `segmentation/by_category`. Review records and errors are saved in
+the project's `.interactive_review-…` folder.
+
+The overlay and white-background views show the exact mask that will be saved.
+In Leaf + Scale mode the viewer reports how many candidate leaf pixels the
+circle exclusion removes. Use the mouse wheel to zoom the three views together,
+drag with the middle mouse button to pan, and select **Fit Views** to reset.
+
+**Review Later** keeps the photo pending and saves its reason. Navigating away or
+closing the viewer saves draft points, circle geometry and the candidate choice.
+**Next Pending** prioritizes photos that have not been deferred. **Use for batch**
+keeps the entered diameter across photos. Turn it off before setting an exception
+for a photo. Saving a new batch diameter does not alter earlier approvals.
+
+Shortcuts: **Enter** or **Ctrl+Enter** accepts the mask and opens the next photo, **Alt+Left/Right** navigates, **Ctrl+Z** removes
+the last point, and **Ctrl+[ / Ctrl+]** cycles candidates. The status line reports
+photo loading and prediction times, distinguishing the first prediction from
+later prompts on the same image.
+
+Press **Run segmentation** to review the photos in the Project input folder. With one photo,
+**Accept** publishes the mask and white-background image immediately. **Cancel**
+closes the viewer and keeps the existing project results. With several photos,
+**Accept and Next** saves each decision. Confirm **Process and Add** to publish.
+Reopen the same input and output folders to resume.
+
 ### Multiple leaves in one photo
 
 On the **Project** tab, enable **Multiple leaves per photo** when each input image
 contains several leaves that do **not** touch or overlap.
 
-- Uses BiRefNet + MobileSAM only (method A on the Segmentation tab).
+- Use the Leaf tool in the main Segmentation tab to select each leaf separately, then run segmentation.
 - Writes one file per leaf: `{photo}_leaf_1.png`, `{photo}_leaf_2.png`, …
 - Contour / Analysis treat each file as a normal leaf; `results.csv` gets one row per leaf.
 - Contour and Damage models do **not** need re-training.
@@ -250,6 +391,9 @@ For a source-folder install, delete the Herbivora directory and (optional) `%LOC
 ---
 
 ## License and citation
+
+Click **Cite Herbivora** next to the logo to copy the citation for the installed
+version as plain text or BibTeX.
 
 Herbivora **software** and **Herbivora-trained model weights** (`best_unet_shape.pth`,
 `best_model.pth`) are free for **noncommercial research and education**

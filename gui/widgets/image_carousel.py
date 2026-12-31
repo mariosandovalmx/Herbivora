@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 import math
 import tkinter as tk
 from pathlib import Path
@@ -27,6 +28,15 @@ _TK_CONTROL = 0x0004
 SAVE_DEBOUNCE_MS = 120
 
 
+@lru_cache(maxsize=6)
+def _decoded_preview(path: Path, mtime: int, ctime: int, size: int) -> Image.Image | None:
+    # Read only the header before deciding whether to retain the decoded RGB.
+    with Image.open(path) as header:
+        if header.width * header.height * 3 > 8 * 1024**2:
+            return None
+    return open_pil(path)
+
+
 class ImageCarousel(ctk.CTkFrame):
     def __init__(
         self,
@@ -34,6 +44,7 @@ class ImageCarousel(ctk.CTkFrame):
         title: str = "Preview",
         max_size: tuple[int, int] = (420, 320),
         show_source_selector: bool = True,
+        show_filename: bool = True,
         eraser_enabled: bool = False,
         eraser_source_key: str = "Leaves (white_bg)",
         output_root_provider: Callable[[], Path | None] | None = None,
@@ -47,6 +58,7 @@ class ImageCarousel(ctk.CTkFrame):
         self._index = 0
         self._pil_original: Image.Image | None = None
         self._tk_photo: ImageTk.PhotoImage | None = None
+        self._layout_render = None
         self._source_getters: dict[str, Callable[[], list[Path]]] = {}
         self._path_provider: Callable[[], list[Path]] | None = None
         self._current_source_key = ""
@@ -97,7 +109,7 @@ class ImageCarousel(ctk.CTkFrame):
             row=0, column=0, sticky="w"
         )
         ctk.CTkButton(header, text="Refresh", width=80, command=self.refresh).grid(
-            row=0, column=1, sticky="e"
+            row=0, column=1 if show_filename else 2, sticky="e"
         )
 
         self._source_menu: ctk.CTkOptionMenu | None = None
@@ -105,7 +117,7 @@ class ImageCarousel(ctk.CTkFrame):
             self._source_menu = ctk.CTkOptionMenu(
                 header, values=["—"], command=self._on_source_change, width=200
             )
-            self._source_menu.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
+            self._source_menu.grid(row=1, column=0, columnspan=2 if show_filename else 3, sticky="w", pady=(6, 0))
 
         zoom_bar = ctk.CTkFrame(self, fg_color="transparent")
         zoom_bar.grid(row=1, column=0, sticky="ew", padx=8, pady=(2, 4))
@@ -234,7 +246,8 @@ class ImageCarousel(ctk.CTkFrame):
         self._next_btn.grid(row=0, column=2, padx=(2, 4))
 
         caption_row = ctk.CTkFrame(self, fg_color="transparent")
-        caption_row.grid(row=self._caption_row, column=0, sticky="ew", padx=8, pady=(0, 2))
+        if show_filename:
+            caption_row.grid(row=self._caption_row, column=0, sticky="ew", padx=8, pady=(0, 2))
         caption_row.grid_columnconfigure(0, weight=1)
         self._caption = ctk.CTkLabel(
             caption_row,
@@ -246,9 +259,9 @@ class ImageCarousel(ctk.CTkFrame):
         )
         self._caption.grid(row=0, column=0, sticky="ew")
         self._counter = ctk.CTkLabel(
-            caption_row, text="0 / 0", font=ctk.CTkFont(size=16, weight="bold")
+            caption_row if show_filename else header, text="0 / 0", font=ctk.CTkFont(size=16, weight="bold")
         )
-        self._counter.grid(row=0, column=1, sticky="e", padx=(8, 0))
+        self._counter.grid(row=0, column=1, sticky="e", padx=(8, 0) if show_filename else (0, 8))
 
         self._job_status: JobStatusPanel | None = None
         if show_job_status:
@@ -699,33 +712,25 @@ class ImageCarousel(ctk.CTkFrame):
         return (cx - self._pan_x) / scale, (cy - self._pan_y) / scale
 
     def _on_canvas_configure(self, _event=None) -> None:
-        if self._pil_original is None:
-            return
-        if self._needs_initial_fit:
-            self._ensure_view_fitted()
-            return
-        self._render_image()
+        if self._pil_original is not None and self._layout_render is None:
+            self._layout_render = self.after_idle(self._ensure_view_fitted)
 
     def _ensure_view_fitted(self) -> None:
-        """Re-fit after layout settles (avoids blank 1×1 canvas on first paint).
+        self._layout_render = None
+        if self._pil_original is None or not self._canvas.winfo_viewable():
+            return
+        if self._canvas.winfo_width() < 10 or self._canvas.winfo_height() < 10:
+            return
+        if self._needs_initial_fit:
+            self._needs_initial_fit = False
+            self.restore_view()
+        else:
+            self._render_image()
 
-        Only resets zoom/pan while ``_needs_initial_fit`` is True. Once the user
-        zooms or pans, later layout callbacks must not wipe their view.
-        """
-        try:
-            if self._pil_original is None:
-                return
-            if self._canvas.winfo_width() < 10 or self._canvas.winfo_height() < 10:
-                if self._needs_initial_fit:
-                    self.after(50, self._ensure_view_fitted)
-                return
-            if self._needs_initial_fit:
-                self._needs_initial_fit = False
-                self.restore_view()
-            else:
-                self._render_image()
-        except Exception:
-            pass
+    def destroy(self):
+        if self._layout_render is not None:
+            self.after_cancel(self._layout_render)
+        super().destroy()
 
     def _on_button1_press(self, event: tk.Event) -> None:
         if self._pil_original is None:
@@ -1126,7 +1131,7 @@ class ImageCarousel(ctk.CTkFrame):
                 self._source_changed_cb(key)
             except Exception:
                 pass
-        self.after_idle(self._ensure_view_fitted)
+        self._on_canvas_configure()
 
     def select_source(self, key: str) -> bool:
         """Switch source dropdown to ``key`` if available. Returns True on success."""
@@ -1147,7 +1152,7 @@ class ImageCarousel(ctk.CTkFrame):
                 self._source_changed_cb(key)
             except Exception:
                 pass
-        self.after_idle(self._ensure_view_fitted)
+        self._on_canvas_configure()
         return True
 
     def _on_source_change(self, choice: str) -> None:
@@ -1159,26 +1164,29 @@ class ImageCarousel(ctk.CTkFrame):
                 self._source_changed_cb(choice)
             except Exception:
                 pass
-        self.after_idle(self._ensure_view_fitted)
+        self._on_canvas_configure()
+
+    def _source_image_key(self, path: Path) -> str:
+        return path.name
 
     def _load_source(self, key: str) -> None:
         self._flush_persist()
         self._dirty = False
         old_filename = ""
         if self._paths and 0 <= self._index < len(self._paths):
-            old_filename = self._paths[self._index].name
+            old_filename = self._source_image_key(self._paths[self._index])
         self._current_source_key = key
         getter = self._source_getters.get(key)
         self._paths = getter() if getter else []
         self._index = 0
         if old_filename:
             for idx, p in enumerate(self._paths):
-                if p.name == old_filename:
+                if self._source_image_key(p) == old_filename:
                     self._index = idx
                     break
         self._update_eraser_for_source(key)
         self._show_current()
-        self.after_idle(self._ensure_view_fitted)
+        self._on_canvas_configure()
     def refresh(self) -> None:
         if self._path_provider is not None:
             paths = self._path_provider()
@@ -1226,7 +1234,7 @@ class ImageCarousel(ctk.CTkFrame):
             self._show_empty(empty_message or "No images in this folder")
         else:
             self._show_current()
-        self.after_idle(self._ensure_view_fitted)
+        self._on_canvas_configure()
 
     @staticmethod
     def _path_key(path: Path) -> str:
@@ -1288,29 +1296,35 @@ class ImageCarousel(ctk.CTkFrame):
         else:
             self._counter.configure(text="0 / 0")
 
+    def select_path(self, path: Path) -> bool:
+        key = self._path_key(path)
+        for index, candidate in enumerate(self._paths):
+            if self._path_key(candidate) == key:
+                self._flush_persist()
+                self._index = index
+                self._show_current()
+                return True
+        return False
+
     def prev_image(self) -> None:
-        if not self._paths:
-            return
-        self._flush_persist()
-        self._refresh_paths_preserving_index()
-        if not self._paths:
-            self._show_empty(self._empty_message or "No images in this folder")
-            return
-        self._index = (self._index - 1) % len(self._paths)
-        self._show_current()
-        self.after_idle(self._ensure_view_fitted)
+        self._step_image(-1)
 
     def next_image(self) -> None:
+        self._step_image(1)
+
+    def _step_image(self, step: int) -> None:
         if not self._paths:
             return
         self._flush_persist()
-        self._refresh_paths_preserving_index()
-        if not self._paths:
-            self._show_empty(self._empty_message or "No images in this folder")
-            return
-        self._index = (self._index + 1) % len(self._paths)
+        target = (self._index + step) % len(self._paths)
+        if not self._paths[target].is_file():
+            self._refresh_paths_preserving_index()
+            if not self._paths:
+                self._show_empty(self._empty_message or "No images in this folder")
+                return
+            target = (self._index + step) % len(self._paths)
+        self._index = target
         self._show_current()
-        self.after_idle(self._ensure_view_fitted)
 
     def _show_empty(self, msg: str) -> None:
         try:
@@ -1332,7 +1346,11 @@ class ImageCarousel(ctk.CTkFrame):
         self._update_nav_buttons()
 
     def _load_pil_from_path(self, path: Path) -> Image.Image:
-        return open_pil(path)
+        stat = path.stat()
+        image = _decoded_preview(path, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+        if image is None:
+            return open_pil(path)
+        return image.copy() if self._eraser_enabled else image
 
     def _render_image(self) -> None:
         pil = self._composited_display_pil()
@@ -1386,8 +1404,10 @@ class ImageCarousel(ctk.CTkFrame):
             self._pil_original = self._load_pil_from_path(path)
             self._capture_edit_baseline(path)
             self._preview_cursor = None
-            self._needs_initial_fit = True
-            self.restore_view()
+            self._needs_initial_fit = not self._canvas.winfo_viewable() or min(
+                self._canvas.winfo_width(), self._canvas.winfo_height()) < 10
+            if not self._needs_initial_fit:
+                self.restore_view()
             if self._eraser_active and self._interaction_mode == "erase":
                 self._ensure_preview_cursor()
                 self._redraw_brush_preview()
@@ -1396,8 +1416,7 @@ class ImageCarousel(ctk.CTkFrame):
                     self._image_changed_cb(path)
                 except Exception:
                     pass
-            self.after_idle(self._ensure_view_fitted)
-            self.after(100, self._ensure_view_fitted)
+            self._on_canvas_configure()
         except OSError:
             self._pil_original = None
             self._show_empty(format_error_hint(path))

@@ -1,0 +1,4365 @@
+{
+ "meta": {
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU",
+  "threads": 8,
+  "torch": "2.16.0+cu132",
+  "repeats": 1,
+  "model_load": {
+   "mobilesam_s": 0.49,
+   "birefnet_s": 5.87
+  },
+  "peak_gpu_mb": 1744
+ },
+ "rows": [
+  {
+   "photo": "Leaf_Hole (1)",
+   "method": "A",
+   "seconds": 2.802,
+   "area_px": 0,
+   "flags": [
+    "no_leaf_prior"
+   ],
+   "birefnet": false,
+   "probe_tissue": [
+    false,
+    false,
+    false
+   ],
+   "probe_discolored": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (1)",
+   "method": "B",
+   "seconds": 0.5,
+   "area_px": 1653183,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (1)",
+   "method": "A_legacy",
+   "seconds": 1.628,
+   "area_px": 1628303,
+   "flags": [
+    "low_model_agreement"
+   ],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    false,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (1)",
+   "method": "S1_center",
+   "seconds": 0.055,
+   "area_px": 1629605,
+   "flags": [],
+   "sam_score": 1.00309157371521,
+   "probe_tissue": [
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    false,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (1)",
+   "method": "S1_color",
+   "seconds": 0.072,
+   "area_px": 1627867,
+   "flags": [],
+   "sam_score": 1.001386284828186,
+   "probe_tissue": [
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "probe_hole": [
+    false,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (1)",
+   "method": "S2_full",
+   "seconds": 1.595,
+   "area_px": 1617275,
+   "flags": [],
+   "sam_score": 0.9481655955314636,
+   "probe_tissue": [
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    false,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (1)",
+   "method": "S2_crop",
+   "seconds": 1.747,
+   "area_px": 1416565,
+   "flags": [],
+   "sam_score": 0.903929591178894,
+   "probe_tissue": [
+    true,
+    false,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (1)",
+   "method": "S2_gate",
+   "seconds": 2.669,
+   "area_px": 1661716,
+   "flags": [
+    "outline_disagreement",
+    "tissue_outside_mobilesam"
+   ],
+   "sam_score": 0.9039,
+   "outline_iou": 0.6874,
+   "added_frac": 0.00514,
+   "outside_frac": 0.10909,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (1)",
+   "method": "S3_crop",
+   "seconds": 1.526,
+   "area_px": 1609606,
+   "flags": [],
+   "sam_score": 0.945534348487854,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (1)",
+   "method": "S4_cascade",
+   "seconds": 3.681,
+   "area_px": 1661716,
+   "flags": [],
+   "sam_score": 0.9039,
+   "outline_iou": 0.6874,
+   "added_frac": 0.00514,
+   "outside_frac": 0.10909,
+   "dropped_frac": 0.0,
+   "birefnet": true,
+   "first_pass_flags": [
+    "outline_disagreement",
+    "tissue_outside_mobilesam"
+   ],
+   "birefnet_outline_iou": 0.9958,
+   "probe_tissue": [
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (194)",
+   "method": "A",
+   "seconds": 3.373,
+   "area_px": 1150095,
+   "flags": [],
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (194)",
+   "method": "B",
+   "seconds": 0.491,
+   "area_px": 1148639,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    false,
+    false,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (194)",
+   "method": "A_legacy",
+   "seconds": 1.559,
+   "area_px": 1104829,
+   "flags": [],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    false
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (194)",
+   "method": "S1_center",
+   "seconds": 0.058,
+   "area_px": 1112933,
+   "flags": [],
+   "sam_score": 0.9878019094467163,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (194)",
+   "method": "S1_color",
+   "seconds": 0.08,
+   "area_px": 1109165,
+   "flags": [],
+   "sam_score": 0.9984322786331177,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (194)",
+   "method": "S2_full",
+   "seconds": 1.395,
+   "area_px": 1078223,
+   "flags": [],
+   "sam_score": 0.9601234197616577,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    false
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (194)",
+   "method": "S2_crop",
+   "seconds": 1.562,
+   "area_px": 1097347,
+   "flags": [],
+   "sam_score": 0.9812337160110474,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (194)",
+   "method": "S2_gate",
+   "seconds": 2.438,
+   "area_px": 1149184,
+   "flags": [],
+   "sam_score": 0.9812,
+   "outline_iou": 0.9794,
+   "added_frac": 0.00047,
+   "outside_frac": 0.00095,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    false,
+    false,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (194)",
+   "method": "S3_crop",
+   "seconds": 1.313,
+   "area_px": 1096753,
+   "flags": [],
+   "sam_score": 0.9778379201889038,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (194)",
+   "method": "S4_cascade",
+   "seconds": 2.358,
+   "area_px": 1149184,
+   "flags": [],
+   "sam_score": 0.9812,
+   "outline_iou": 0.9794,
+   "added_frac": 0.00047,
+   "outside_frac": 0.00095,
+   "dropped_frac": 0.0,
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    false,
+    false,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (367)",
+   "method": "A",
+   "seconds": 3.644,
+   "area_px": 763606,
+   "flags": [],
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "probe_shadow": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (367)",
+   "method": "B",
+   "seconds": 0.528,
+   "area_px": 772445,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_shadow": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (367)",
+   "method": "A_legacy",
+   "seconds": 1.69,
+   "area_px": 723217,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_shadow": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (367)",
+   "method": "S1_center",
+   "seconds": 0.055,
+   "area_px": 773179,
+   "flags": [],
+   "sam_score": 0.9836283922195435,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_shadow": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (367)",
+   "method": "S1_color",
+   "seconds": 0.078,
+   "area_px": 769897,
+   "flags": [],
+   "sam_score": 0.9908970594406128,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    false,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "probe_shadow": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (367)",
+   "method": "S2_full",
+   "seconds": 1.488,
+   "area_px": 675364,
+   "flags": [],
+   "sam_score": 0.9519844055175781,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_shadow": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (367)",
+   "method": "S2_crop",
+   "seconds": 1.584,
+   "area_px": 670085,
+   "flags": [],
+   "sam_score": 0.9381887316703796,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    false,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_shadow": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (367)",
+   "method": "S2_gate",
+   "seconds": 2.57,
+   "area_px": 772554,
+   "flags": [
+    "outline_disagreement",
+    "tissue_outside_mobilesam"
+   ],
+   "sam_score": 0.9382,
+   "outline_iou": 0.7818,
+   "added_frac": 0.00014,
+   "outside_frac": 0.04661,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_shadow": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (367)",
+   "method": "S3_crop",
+   "seconds": 1.51,
+   "area_px": 673512,
+   "flags": [],
+   "sam_score": 0.9389222860336304,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    false,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_shadow": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "Leaf_Hole (367)",
+   "method": "S4_cascade",
+   "seconds": 3.551,
+   "area_px": 772554,
+   "flags": [],
+   "sam_score": 0.9382,
+   "outline_iou": 0.7818,
+   "added_frac": 0.00014,
+   "outside_frac": 0.04661,
+   "dropped_frac": 0.0,
+   "birefnet": true,
+   "first_pass_flags": [
+    "outline_disagreement",
+    "tissue_outside_mobilesam"
+   ],
+   "birefnet_outline_iou": 0.9563,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_shadow": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234036988",
+   "method": "A",
+   "seconds": 5.521,
+   "area_px": 2629215,
+   "flags": [],
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    false,
+    false,
+    false,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    false,
+    true,
+    false
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234036988",
+   "method": "B",
+   "seconds": 0.843,
+   "area_px": 2564675,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234036988",
+   "method": "A_legacy",
+   "seconds": 2.357,
+   "area_px": 2605610,
+   "flags": [],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    false,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234036988",
+   "method": "S1_center",
+   "seconds": 0.066,
+   "area_px": 2621183,
+   "flags": [],
+   "sam_score": 0.9655313491821289,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234036988",
+   "method": "S1_color",
+   "seconds": 0.109,
+   "area_px": 2648804,
+   "flags": [],
+   "sam_score": 0.9867451190948486,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "probe_circle": [
+    false,
+    false
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234036988",
+   "method": "S2_full",
+   "seconds": 2.392,
+   "area_px": 2336440,
+   "flags": [],
+   "sam_score": 0.8664439916610718,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234036988",
+   "method": "S2_crop",
+   "seconds": 2.568,
+   "area_px": 2393364,
+   "flags": [],
+   "sam_score": 0.8194198608398438,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234036988",
+   "method": "S2_gate",
+   "seconds": 3.949,
+   "area_px": 2567160,
+   "flags": [],
+   "sam_score": 0.8194,
+   "outline_iou": 0.9646,
+   "added_frac": 0.00097,
+   "outside_frac": 0.00272,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234036988",
+   "method": "S3_crop",
+   "seconds": 2.111,
+   "area_px": 2361866,
+   "flags": [],
+   "sam_score": 0.8011890649795532,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234036988",
+   "method": "S4_cascade",
+   "seconds": 3.828,
+   "area_px": 2567160,
+   "flags": [],
+   "sam_score": 0.8194,
+   "outline_iou": 0.9646,
+   "added_frac": 0.00097,
+   "outside_frac": 0.00272,
+   "dropped_frac": 0.0,
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234116142",
+   "method": "A",
+   "seconds": 5.03,
+   "area_px": 4548432,
+   "flags": [
+    "unverified_background_at_enclosed_gaps"
+   ],
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "probe_hole": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234116142",
+   "method": "B",
+   "seconds": 0.851,
+   "area_px": 4478334,
+   "flags": [
+    "unverified_background_at_enclosed_gaps"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234116142",
+   "method": "A_legacy",
+   "seconds": 2.074,
+   "area_px": 4516880,
+   "flags": [
+    "unverified_background_at_enclosed_gaps"
+   ],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234116142",
+   "method": "S1_center",
+   "seconds": 0.067,
+   "area_px": 4514665,
+   "flags": [],
+   "sam_score": 0.9798760414123535,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "probe_hole": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234116142",
+   "method": "S1_color",
+   "seconds": 0.108,
+   "area_px": 4492833,
+   "flags": [],
+   "sam_score": 0.9977586269378662,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "probe_hole": [
+    true,
+    false,
+    true,
+    false,
+    false,
+    false,
+    false,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234116142",
+   "method": "S2_full",
+   "seconds": 1.968,
+   "area_px": 4416363,
+   "flags": [],
+   "sam_score": 0.9538072347640991,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234116142",
+   "method": "S2_crop",
+   "seconds": 2.217,
+   "area_px": 4528416,
+   "flags": [],
+   "sam_score": 0.9232960343360901,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234116142",
+   "method": "S2_gate",
+   "seconds": 3.642,
+   "area_px": 4488818,
+   "flags": [],
+   "sam_score": 0.9233,
+   "outline_iou": 0.9824,
+   "added_frac": 0.00234,
+   "outside_frac": 0.00086,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234116142",
+   "method": "S3_crop",
+   "seconds": 1.722,
+   "area_px": 4406208,
+   "flags": [],
+   "sam_score": 0.9048068523406982,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    false,
+    false
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234116142",
+   "method": "S4_cascade",
+   "seconds": 3.423,
+   "area_px": 4488818,
+   "flags": [],
+   "sam_score": 0.9233,
+   "outline_iou": 0.9824,
+   "added_frac": 0.00234,
+   "outside_frac": 0.00086,
+   "dropped_frac": 0.0,
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    false,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234924825",
+   "method": "A",
+   "seconds": 4.617,
+   "area_px": 2654842,
+   "flags": [],
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234924825",
+   "method": "B",
+   "seconds": 0.879,
+   "area_px": 2580748,
+   "flags": [
+    "ambiguous_enclosed_tissue",
+    "foreground_touches_image_border"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234924825",
+   "method": "A_legacy",
+   "seconds": 1.689,
+   "area_px": 2645420,
+   "flags": [],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    false
+   ],
+   "probe_hole": [
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234924825",
+   "method": "S1_center",
+   "seconds": 0.077,
+   "area_px": 2611483,
+   "flags": [],
+   "sam_score": 0.9674032926559448,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    false
+   ],
+   "probe_hole": [
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234924825",
+   "method": "S1_color",
+   "seconds": 0.096,
+   "area_px": 2600507,
+   "flags": [],
+   "sam_score": 1.005325198173523,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    false
+   ],
+   "probe_discolored": [
+    false
+   ],
+   "probe_hole": [
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234924825",
+   "method": "S2_full",
+   "seconds": 2.014,
+   "area_px": 2274817,
+   "flags": [],
+   "sam_score": 0.8463255167007446,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    false
+   ],
+   "probe_discolored": [
+    false
+   ],
+   "probe_hole": [
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234924825",
+   "method": "S2_crop",
+   "seconds": 2.326,
+   "area_px": 1171483,
+   "flags": [],
+   "sam_score": 0.6398663520812988,
+   "probe_tissue": [
+    true,
+    false,
+    false,
+    false
+   ],
+   "probe_discolored": [
+    false
+   ],
+   "probe_hole": [
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234924825",
+   "method": "S2_gate",
+   "seconds": 3.52,
+   "area_px": 2581269,
+   "flags": [
+    "outline_disagreement",
+    "tissue_outside_mobilesam",
+    "low_mobilesam_score"
+   ],
+   "sam_score": 0.6399,
+   "outline_iou": 0.3274,
+   "added_frac": 0.0002,
+   "outside_frac": 0.61087,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234924825",
+   "method": "S3_crop",
+   "seconds": 1.682,
+   "area_px": 2618130,
+   "flags": [],
+   "sam_score": 0.9676023125648499,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    false
+   ],
+   "probe_hole": [
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_234924825",
+   "method": "S4_cascade",
+   "seconds": 4.824,
+   "area_px": 2581269,
+   "flags": [],
+   "sam_score": 0.6399,
+   "outline_iou": 0.3274,
+   "added_frac": 0.0002,
+   "outside_frac": 0.61087,
+   "dropped_frac": 0.0,
+   "birefnet": true,
+   "first_pass_flags": [
+    "outline_disagreement",
+    "tissue_outside_mobilesam",
+    "low_mobilesam_score"
+   ],
+   "birefnet_outline_iou": 0.9904,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235044007",
+   "method": "A",
+   "seconds": 4.684,
+   "area_px": 1435922,
+   "flags": [],
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235044007",
+   "method": "B",
+   "seconds": 0.867,
+   "area_px": 1394889,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235044007",
+   "method": "A_legacy",
+   "seconds": 1.929,
+   "area_px": 794624,
+   "flags": [
+    "unverified_background_at_enclosed_gaps",
+    "low_model_agreement"
+   ],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    false,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235044007",
+   "method": "S1_center",
+   "seconds": 0.067,
+   "area_px": 10989703,
+   "flags": [],
+   "sam_score": 0.8969994783401489,
+   "probe_tissue": [
+    false,
+    false,
+    false,
+    false
+   ],
+   "probe_hole": [
+    false,
+    false,
+    false
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    false,
+    false
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235044007",
+   "method": "S1_color",
+   "seconds": 0.101,
+   "area_px": 1418114,
+   "flags": [],
+   "sam_score": 0.9959012269973755,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235044007",
+   "method": "S2_full",
+   "seconds": 1.944,
+   "area_px": 1407507,
+   "flags": [],
+   "sam_score": 0.9408301115036011,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235044007",
+   "method": "S2_crop",
+   "seconds": 2.087,
+   "area_px": 1404016,
+   "flags": [],
+   "sam_score": 0.9205701351165771,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235044007",
+   "method": "S2_gate",
+   "seconds": 3.462,
+   "area_px": 1396813,
+   "flags": [],
+   "sam_score": 0.9206,
+   "outline_iou": 0.9822,
+   "added_frac": 0.00138,
+   "outside_frac": 3e-05,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235044007",
+   "method": "S3_crop",
+   "seconds": 1.591,
+   "area_px": 1414536,
+   "flags": [],
+   "sam_score": 0.9697668552398682,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235044007",
+   "method": "S4_cascade",
+   "seconds": 3.321,
+   "area_px": 1396813,
+   "flags": [],
+   "sam_score": 0.9206,
+   "outline_iou": 0.9822,
+   "added_frac": 0.00138,
+   "outside_frac": 3e-05,
+   "dropped_frac": 0.0,
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235435985",
+   "method": "A",
+   "seconds": 4.84,
+   "area_px": 2672848,
+   "flags": [],
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    false,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235435985",
+   "method": "B",
+   "seconds": 0.793,
+   "area_px": 2632772,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235435985",
+   "method": "A_legacy",
+   "seconds": 1.922,
+   "area_px": 2654938,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235435985",
+   "method": "S1_center",
+   "seconds": 0.065,
+   "area_px": 2624022,
+   "flags": [],
+   "sam_score": 0.9874730110168457,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    false,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235435985",
+   "method": "S1_color",
+   "seconds": 0.115,
+   "area_px": 1603731,
+   "flags": [],
+   "sam_score": 0.9665981531143188,
+   "probe_tissue": [
+    false,
+    true,
+    true,
+    false,
+    false
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235435985",
+   "method": "S2_full",
+   "seconds": 2.039,
+   "area_px": 2372394,
+   "flags": [],
+   "sam_score": 0.886434018611908,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "probe_discolored": [
+    false
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235435985",
+   "method": "S2_crop",
+   "seconds": 1.834,
+   "area_px": 2600834,
+   "flags": [],
+   "sam_score": 0.9568250179290771,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235435985",
+   "method": "S2_gate",
+   "seconds": 3.904,
+   "area_px": 2635255,
+   "flags": [],
+   "sam_score": 0.9568,
+   "outline_iou": 0.9835,
+   "added_frac": 0.00094,
+   "outside_frac": 0.00316,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235435985",
+   "method": "S3_crop",
+   "seconds": 1.715,
+   "area_px": 2608785,
+   "flags": [],
+   "sam_score": 0.9686431884765625,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235435985",
+   "method": "S4_cascade",
+   "seconds": 4.085,
+   "area_px": 2635255,
+   "flags": [],
+   "sam_score": 0.9568,
+   "outline_iou": 0.9835,
+   "added_frac": 0.00094,
+   "outside_frac": 0.00316,
+   "dropped_frac": 0.0,
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235442773",
+   "method": "A",
+   "seconds": 6.356,
+   "area_px": 1220463,
+   "flags": [],
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    false,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235442773",
+   "method": "B",
+   "seconds": 1.049,
+   "area_px": 1169852,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235442773",
+   "method": "A_legacy",
+   "seconds": 1.803,
+   "area_px": 1222635,
+   "flags": [],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    false,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235442773",
+   "method": "S1_center",
+   "seconds": 0.071,
+   "area_px": 42887,
+   "flags": [],
+   "sam_score": 0.962388813495636,
+   "probe_tissue": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "probe_hole": [
+    true,
+    true,
+    false,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235442773",
+   "method": "S1_color",
+   "seconds": 0.127,
+   "area_px": 1207381,
+   "flags": [],
+   "sam_score": 1.0007658004760742,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    false,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235442773",
+   "method": "S2_full",
+   "seconds": 2.289,
+   "area_px": 1100393,
+   "flags": [],
+   "sam_score": 0.877601146697998,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    false,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235442773",
+   "method": "S2_crop",
+   "seconds": 2.573,
+   "area_px": 746353,
+   "flags": [],
+   "sam_score": 0.7199094295501709,
+   "probe_tissue": [
+    true,
+    true,
+    false,
+    true,
+    false,
+    false
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235442773",
+   "method": "S2_gate",
+   "seconds": 4.417,
+   "area_px": 1173910,
+   "flags": [
+    "outline_disagreement",
+    "tissue_outside_mobilesam",
+    "low_mobilesam_score"
+   ],
+   "sam_score": 0.7199,
+   "outline_iou": 0.5855,
+   "added_frac": 0.00346,
+   "outside_frac": 0.2742,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235442773",
+   "method": "S3_crop",
+   "seconds": 1.781,
+   "area_px": 1205057,
+   "flags": [],
+   "sam_score": 0.9754132032394409,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    false
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    false,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260525_235442773",
+   "method": "S4_cascade",
+   "seconds": 5.588,
+   "area_px": 1173910,
+   "flags": [],
+   "sam_score": 0.7199,
+   "outline_iou": 0.5855,
+   "added_frac": 0.00346,
+   "outside_frac": 0.2742,
+   "dropped_frac": 0.0,
+   "birefnet": true,
+   "first_pass_flags": [
+    "outline_disagreement",
+    "tissue_outside_mobilesam",
+    "low_mobilesam_score"
+   ],
+   "birefnet_outline_iou": 0.9891,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true,
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260810_235721011",
+   "method": "A",
+   "seconds": 3.179,
+   "area_px": 534904,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260810_235721011",
+   "method": "B",
+   "seconds": 0.289,
+   "area_px": 530117,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260810_235721011",
+   "method": "A_legacy",
+   "seconds": 1.704,
+   "area_px": 531988,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260810_235721011",
+   "method": "S1_center",
+   "seconds": 0.057,
+   "area_px": 530223,
+   "flags": [],
+   "sam_score": 0.9647278785705566,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    false,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260810_235721011",
+   "method": "S1_color",
+   "seconds": 0.068,
+   "area_px": 526619,
+   "flags": [],
+   "sam_score": 0.9996275901794434,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    false,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260810_235721011",
+   "method": "S2_full",
+   "seconds": 1.594,
+   "area_px": 521172,
+   "flags": [],
+   "sam_score": 0.9341899156570435,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260810_235721011",
+   "method": "S2_crop",
+   "seconds": 1.55,
+   "area_px": 521896,
+   "flags": [],
+   "sam_score": 0.9450943470001221,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260810_235721011",
+   "method": "S2_gate",
+   "seconds": 2.68,
+   "area_px": 530160,
+   "flags": [],
+   "sam_score": 0.9451,
+   "outline_iou": 0.9819,
+   "added_frac": 8e-05,
+   "outside_frac": 0.0004,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260810_235721011",
+   "method": "S3_crop",
+   "seconds": 1.851,
+   "area_px": 520659,
+   "flags": [],
+   "sam_score": 0.9440963268280029,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20260810_235721011",
+   "method": "S4_cascade",
+   "seconds": 2.655,
+   "area_px": 530160,
+   "flags": [],
+   "sam_score": 0.9451,
+   "outline_iou": 0.9819,
+   "added_frac": 8e-05,
+   "outside_frac": 0.0004,
+   "dropped_frac": 0.0,
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_hole": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_044825577",
+   "method": "A",
+   "seconds": 4.87,
+   "area_px": 2372291,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    false
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_044825577",
+   "method": "B",
+   "seconds": 0.601,
+   "area_px": 2027674,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_044825577",
+   "method": "A_legacy",
+   "seconds": 2.226,
+   "area_px": 2360534,
+   "flags": [],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    false
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_044825577",
+   "method": "S1_center",
+   "seconds": 0.065,
+   "area_px": 2334151,
+   "flags": [],
+   "sam_score": 0.9822508096694946,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    false
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_044825577",
+   "method": "S1_color",
+   "seconds": 0.101,
+   "area_px": 2329327,
+   "flags": [],
+   "sam_score": 0.9915558099746704,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    false
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_044825577",
+   "method": "S2_full",
+   "seconds": 2.609,
+   "area_px": 46373,
+   "flags": [],
+   "sam_score": 0.505020022392273,
+   "probe_tissue": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_044825577",
+   "method": "S2_crop",
+   "seconds": 2.818,
+   "area_px": 3087555,
+   "flags": [],
+   "sam_score": 0.7900463938713074,
+   "probe_tissue": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+   ],
+   "probe_discolored": [
+    false
+   ],
+   "probe_hole": [
+    true
+   ],
+   "probe_circle": [
+    false
+   ],
+   "probe_background": [
+    false,
+    false
+   ]
+  },
+  {
+   "photo": "PXL_20261209_044825577",
+   "method": "S2_gate",
+   "seconds": 4.051,
+   "area_px": 2032186,
+   "flags": [
+    "outline_disagreement",
+    "low_mobilesam_score"
+   ],
+   "sam_score": 0.79,
+   "outline_iou": 0.4283,
+   "added_frac": 0.00222,
+   "outside_frac": 0.0,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_044825577",
+   "method": "S3_crop",
+   "seconds": 1.897,
+   "area_px": 2334997,
+   "flags": [],
+   "sam_score": 0.9846499562263489,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    false
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_044825577",
+   "method": "S4_cascade",
+   "seconds": 5.123,
+   "area_px": 2032186,
+   "flags": [],
+   "sam_score": 0.79,
+   "outline_iou": 0.4283,
+   "added_frac": 0.00222,
+   "outside_frac": 0.0,
+   "dropped_frac": 0.0,
+   "birefnet": true,
+   "first_pass_flags": [
+    "outline_disagreement",
+    "low_mobilesam_score"
+   ],
+   "birefnet_outline_iou": 0.9956,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_hole": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045732057",
+   "method": "A",
+   "seconds": 3.274,
+   "area_px": 1202462,
+   "flags": [],
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045732057",
+   "method": "B",
+   "seconds": 0.426,
+   "area_px": 1154385,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045732057",
+   "method": "A_legacy",
+   "seconds": 1.631,
+   "area_px": 1196158,
+   "flags": [],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045732057",
+   "method": "S1_center",
+   "seconds": 0.054,
+   "area_px": 1189719,
+   "flags": [],
+   "sam_score": 0.954501748085022,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045732057",
+   "method": "S1_color",
+   "seconds": 0.074,
+   "area_px": 1183491,
+   "flags": [],
+   "sam_score": 1.009036660194397,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045732057",
+   "method": "S2_full",
+   "seconds": 1.58,
+   "area_px": 1083620,
+   "flags": [],
+   "sam_score": 0.8761905431747437,
+   "probe_tissue": [
+    true,
+    false,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045732057",
+   "method": "S2_crop",
+   "seconds": 1.605,
+   "area_px": 1125228,
+   "flags": [],
+   "sam_score": 0.8543460369110107,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045732057",
+   "method": "S2_gate",
+   "seconds": 2.756,
+   "area_px": 1162051,
+   "flags": [],
+   "sam_score": 0.8543,
+   "outline_iou": 0.9705,
+   "added_frac": 0.0066,
+   "outside_frac": 0.00035,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045732057",
+   "method": "S3_crop",
+   "seconds": 1.506,
+   "area_px": 1184604,
+   "flags": [],
+   "sam_score": 0.9930667877197266,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045732057",
+   "method": "S4_cascade",
+   "seconds": 2.707,
+   "area_px": 1162051,
+   "flags": [],
+   "sam_score": 0.8543,
+   "outline_iou": 0.9705,
+   "added_frac": 0.0066,
+   "outside_frac": 0.00035,
+   "dropped_frac": 0.0,
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045747156",
+   "method": "A",
+   "seconds": 4.275,
+   "area_px": 1879912,
+   "flags": [],
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045747156",
+   "method": "B",
+   "seconds": 0.444,
+   "area_px": 1851679,
+   "flags": [
+    "ambiguous_enclosed_tissue"
+   ],
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045747156",
+   "method": "A_legacy",
+   "seconds": 1.834,
+   "area_px": 1871041,
+   "flags": [],
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045747156",
+   "method": "S1_center",
+   "seconds": 0.057,
+   "area_px": 1851415,
+   "flags": [],
+   "sam_score": 0.9691191911697388,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045747156",
+   "method": "S1_color",
+   "seconds": 0.08,
+   "area_px": 1846521,
+   "flags": [],
+   "sam_score": 1.0075039863586426,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045747156",
+   "method": "S2_full",
+   "seconds": 1.887,
+   "area_px": 1847058,
+   "flags": [],
+   "sam_score": 0.9676411747932434,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045747156",
+   "method": "S2_crop",
+   "seconds": 1.886,
+   "area_px": 1850790,
+   "flags": [],
+   "sam_score": 0.9962176084518433,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045747156",
+   "method": "S2_gate",
+   "seconds": 3.71,
+   "area_px": 1852016,
+   "flags": [],
+   "sam_score": 0.9962,
+   "outline_iou": 0.9878,
+   "added_frac": 0.00018,
+   "outside_frac": 2e-05,
+   "dropped_frac": 0.0,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045747156",
+   "method": "S3_crop",
+   "seconds": 1.819,
+   "area_px": 1851158,
+   "flags": [],
+   "sam_score": 0.9949908256530762,
+   "birefnet": true,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  },
+  {
+   "photo": "PXL_20261209_045747156",
+   "method": "S4_cascade",
+   "seconds": 3.504,
+   "area_px": 1852016,
+   "flags": [],
+   "sam_score": 0.9962,
+   "outline_iou": 0.9878,
+   "added_frac": 0.00018,
+   "outside_frac": 2e-05,
+   "dropped_frac": 0.0,
+   "birefnet": false,
+   "probe_tissue": [
+    true,
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_discolored": [
+    true,
+    true,
+    true,
+    true
+   ],
+   "probe_circle": [
+    true
+   ],
+   "probe_background": [
+    true,
+    true
+   ]
+  }
+ ]
+}

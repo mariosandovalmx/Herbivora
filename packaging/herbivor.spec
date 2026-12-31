@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from runpy import run_path
 
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
@@ -13,16 +14,15 @@ datas = [
     (str(ROOT / "contour" / "configs"), "contour/configs"),
     (str(ROOT / "segmentation" / "birefnet_mobilesam" / "config.yaml"), "segmentation/birefnet_mobilesam"),
     (str(ROOT / "VERSION"), "."),
+    (str(ROOT / "CITATION.cff"), "."),
     (str(ROOT / "models" / "README.md"), "models"),
     (str(ROOT / "assets" / "herbivor.ico"), "assets"),
     (str(ROOT / "assets" / "herbivor_256.png"), "assets"),
     (str(ROOT / "assets" / "herbivor_icon.png"), "assets"),
 ]
-# Demo photos for Project → Use sample images (original JPEGs only).
-_demo_dir = ROOT / "test_imgs"
-if _demo_dir.is_dir():
-    for _img in sorted(_demo_dir.glob("*.jpg")) + sorted(_demo_dir.glob("*.jpeg")):
-        datas.append((str(_img), "test_imgs"))
+# Explicit originals only, even when building from a used checkout.
+for dataset in run_path(str(ROOT / "gui" / "sample_datasets.py"))["SAMPLE_DATASETS"]:
+    datas.extend((str(photo), dataset.folder) for photo in dataset.sources(ROOT))
 
 binaries = []
 hiddenimports = [
@@ -35,6 +35,7 @@ hiddenimports = [
     "gui.runner",
     "image_io",
     "download_models",
+    "torch_device",
     "analyze_leaves",
     "customtkinter",
     "PIL",

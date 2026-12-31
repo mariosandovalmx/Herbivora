@@ -1,0 +1,203 @@
+[
+ {
+  "photo": "Leaf_Hole (1)",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.9826,
+  "flags": [
+   "outline_disagreement",
+   "mobilesam_missed_tissue"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "Leaf_Hole (1)",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.997,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "Leaf_Hole (1)",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "outline_disagreement",
+   "other_object_present",
+   "anomalous_area"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "Leaf_Hole (1)",
+  "corruption": "empty",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "empty_premask"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260525_234036988",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.9938,
+  "flags": [
+   "outline_disagreement",
+   "mobilesam_missed_tissue"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_234036988",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.9998,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_234036988",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "outline_disagreement",
+   "disputed_shadow_or_pale_tissue",
+   "other_object_present",
+   "uneven_background"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260525_234036988",
+  "corruption": "empty",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "empty_premask"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260525_235044007",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.9665,
+  "flags": [
+   "outline_disagreement",
+   "mobilesam_missed_tissue"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260525_235044007",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.9976,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_235044007",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "outline_disagreement",
+   "other_object_present",
+   "anomalous_area"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260525_235044007",
+  "corruption": "empty",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "empty_premask"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260810_235721011",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.9975,
+  "flags": [
+   "outline_disagreement",
+   "mobilesam_missed_tissue"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260810_235721011",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.9984,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260810_235721011",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "outline_disagreement",
+   "disputed_shadow_or_pale_tissue",
+   "other_object_present",
+   "anomalous_area"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260810_235721011",
+  "corruption": "scale_circle",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "outline_disagreement",
+   "disputed_shadow_or_pale_tissue",
+   "other_object_present",
+   "anomalous_area"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20260810_235721011",
+  "corruption": "empty",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "empty_premask"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20261209_045747156",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.9981,
+  "flags": [
+   "outline_disagreement",
+   "mobilesam_missed_tissue"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20261209_045747156",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.9996,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20261209_045747156",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "low_mobilesam_score",
+   "outline_disagreement",
+   "other_object_present",
+   "uneven_background",
+   "anomalous_area"
+  ],
+  "outcome": "flagged"
+ },
+ {
+  "photo": "PXL_20261209_045747156",
+  "corruption": "empty",
+  "iou_with_normal": 0.0,
+  "flags": [
+   "empty_premask"
+  ],
+  "outcome": "flagged"
+ }
+]

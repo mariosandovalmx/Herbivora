@@ -1,7 +1,7 @@
 """BiRefNet_lite + MobileSAM leaf segmentation pipeline.
 
 Outputs:
-  <output>/white_bg/<stem>.png    — 512×512 leaf on white background (letterbox)
+  <output>/white_bg/<stem>.png    — leaf on white background
   <output>/masks/<stem>_mask.png  — binary leaf mask (512×512)
   <output>/metadata/<stem>.json   — scale calibration + area measurements
   <output>/debug/<stem>_dbg.png   — QA overlay (when --save-debug)
@@ -63,19 +63,19 @@ def _ensure_segmentation_models(birefnet, mobilesam, device, weights=None):
     if birefnet is None:
         birefnet = _SEGMENTATION_MODELS["birefnet"]
         if birefnet is None:
-            print("Loading BiRefNet_lite...", end=" ", flush=True)
+            print("Loading BiRefNet_lite...", flush=True)
             started = time.time()
             birefnet = load_birefnet(device)
             _SEGMENTATION_MODELS["birefnet"] = birefnet
-            print(f"{time.time() - started:.1f}s")
+            print(f"Model ready. ({time.time() - started:.1f}s)", flush=True)
     if mobilesam is None:
         mobilesam = _SEGMENTATION_MODELS["mobilesam"]
         if mobilesam is None:
-            print("Loading MobileSAM...", end=" ", flush=True)
+            print("Loading MobileSAM...", flush=True)
             started = time.time()
             mobilesam = load_mobilesam(device, weights=weights)
             _SEGMENTATION_MODELS["mobilesam"] = mobilesam
-            print(f"{time.time() - started:.1f}s")
+            print(f"Model ready. ({time.time() - started:.1f}s)", flush=True)
     return birefnet, mobilesam, device
 
 
@@ -451,7 +451,13 @@ def process_image(
     circle_prior: dict | None = None,
     mask_prior: np.ndarray | None = None,
     output_stem: str | None = None,
+    segmenter=None,
 ) -> dict:
+    """Segment one photo and write its outputs.
+
+    segmenter: optional callable (image, circle_info) -> (mask, segmentation metadata)
+    that replaces the BiRefNet + MobileSAM step. Its mask is exported unchanged.
+    """
     from utils.segmentation_utils import get_device
 
     stem = output_stem or image_path.stem
@@ -466,6 +472,9 @@ def process_image(
     if point_prior is None:
         point_prior = _load_point_prior(point_prior_dir, stem)
 
+    native_output = cfg["output_size"] == 0
+    if native_output and cfg.get("resize_before_segmentation"):
+        raise ValueError("Pre-resizing requires a positive output size.")
     if cfg.get("resize_before_segmentation"):
         # Strategy B: resize first (faster but less precise)
         from utils.io_utils import resize_letterbox as _rlb
@@ -506,10 +515,13 @@ def process_image(
         print("  Circle detection: disabled")
 
     # ---- Step 2: segmentation with fallback ----
-    M_final, seg_meta = _segment_with_fallback(
-        image, circle_info, cfg, birefnet, mobilesam, device,
-        box_prior=box_prior, point_prior=point_prior, mask_prior=mask_prior,
-    )
+    if segmenter is not None:
+        M_final, seg_meta = segmenter(image, circle_info)
+    else:
+        M_final, seg_meta = _segment_with_fallback(
+            image, circle_info, cfg, birefnet, mobilesam, device,
+            box_prior=box_prior, point_prior=point_prior, mask_prior=mask_prior,
+        )
 
     seg_public = _public_segmentation(seg_meta)
     if M_final.sum() == 0:
@@ -524,6 +536,22 @@ def process_image(
             save_metadata(meta, output_dir / "metadata" / f"{stem}.json")
             return meta
         return {}
+    if mask_prior is None and segmenter is None:
+        from utils.leaf_prior import recover_enclosed_tissue
+
+        recovered = recover_enclosed_tissue(
+            image, M_final, circle_info.get("bbox") if circle_info.get("found") else None,
+            audit=seg_public,
+        )
+        if seg_public.get("review_required"):
+            seg_public["accepted"] = False
+        recovered_px = int(recovered.sum()) - int(M_final.sum())
+        if recovered_px:
+            M_final = recovered
+            seg_public["recovered_enclosed_tissue_px"] = recovered_px
+            seg_public["records_visible_mask"] = True
+            print(f"  Recovered {recovered_px:,} px of discolored tissue inside the leaf.")
+
     from utils.spatial_exports import crop_padding_fraction, export_isolation
     if not cfg.get("resize_before_segmentation"):
         export_isolation(M_final, output_dir, stem)
@@ -542,45 +570,52 @@ def process_image(
     # Composite on white (herbivory holes preserved via M_final)
     composite = composite_on_white(image, M_final, cfg["background_color"])
 
-    padding = crop_padding_fraction()
-    cropped, crop_bbox = crop_to_bbox(composite, M_solid, pad_frac=padding)
+    physical = M_final.astype(np.uint8) * 255
+    # An explicit interactive prior keeps the legacy ROI contract. Automatic
+    # segmentation exports actual tissue; Contour builds the analysis ROI.
+    output_mask = physical if mask_prior is None else M_solid.astype(np.uint8) * 255
+    if native_output:
+        output_image, mask_bin, visible_bin = composite, output_mask, physical
+        crop_bbox = (0, 0, orig_w, orig_h)
+        scale_factor, offset = 1.0, (0, 0)
+        content_size = (orig_w, orig_h)
+    else:
+        padding = crop_padding_fraction()
+        cropped, crop_bbox = crop_to_bbox(composite, M_solid, pad_frac=padding)
+        bg = tuple(cfg["background_color"])
+        output_image, scale_factor, offset = resize_letterbox(
+            cropped, cfg["output_size"], pad_fraction=0.03, bg_color=bg,
+        )
 
-    # Letterbox resize → 512×512, aspect-ratio preserved.
-    # pad_fraction=0.03 reserves 3% white border on every side of the output
-    # so the leaf never touches any edge regardless of its shape.
-    bg = tuple(cfg["background_color"])
-    output_512, scale_factor, offset = resize_letterbox(
-        cropped, cfg["output_size"], pad_fraction=0.03, bg_color=bg
-    )
+        def resize_mask(mask):
+            x1, y1, x2, y2 = crop_bbox
+            resized, _, _ = resize_letterbox(
+                mask[y1:y2, x1:x2], cfg["output_size"], pad_fraction=0.03, bg_color=(0, 0, 0),
+            )
+            return cv2.threshold(resized, 127, 255, cv2.THRESH_BINARY)[1]
 
-    # Same crop + letterbox for the binary mask
-    mask_crop, _ = crop_to_bbox(
-        (M_solid.astype(np.uint8) * 255), M_solid, pad_frac=padding
-    )
-    mask_512, _, _ = resize_letterbox(mask_crop, cfg["output_size"],
-                                      pad_fraction=0.03, bg_color=(0, 0, 0))
-    _, mask_bin = cv2.threshold(mask_512, 127, 255, cv2.THRESH_BINARY)
+        mask_bin = resize_mask(output_mask)
+        visible_bin = mask_bin if mask_prior is None else resize_mask(physical)
+        output_image[visible_bin == 0] = cfg["background_color"]
+        content_size = (max(1, round(cropped.shape[1] * scale_factor)),
+                        max(1, round(cropped.shape[0] * scale_factor)))
 
-    # ---- Step 4: save ----
     wb_dir = output_dir / "white_bg"
     masks_out = output_dir / "masks"
     meta_dir = output_dir / "metadata"
-    wb_dir.mkdir(parents=True, exist_ok=True)
-    masks_out.mkdir(parents=True, exist_ok=True)
-
     out_img = wb_dir / f"{stem}.png"
     out_mask = masks_out / f"{stem}_mask.png"
-    cv2.imwrite(str(out_img), output_512)
-    cv2.imwrite(str(out_mask), mask_bin)
+    outputs = [(out_img, output_image), (out_mask, mask_bin)]
+    if mask_prior is None:
+        # Contour publishes its reconstructed ROI to masks/. Keep the tissue
+        # mask separately so a later Contour run can still find its input.
+        outputs.append((output_dir / "visible_masks" / out_mask.name, visible_bin))
     if seg_public.get("records_visible_mask"):
-        visible_crop, _ = crop_to_bbox(
-            (M_final.astype(np.uint8) * 255), M_solid, pad_frac=padding
-        )
-        visible_512, _, _ = resize_letterbox(
-            visible_crop, cfg["output_size"], pad_fraction=0.03, bg_color=(0, 0, 0)
-        )
-        _, visible_bin = cv2.threshold(visible_512, 127, 255, cv2.THRESH_BINARY)
-        cv2.imwrite(str(masks_out / f"{stem}_visible.png"), visible_bin)
+        outputs.append((masks_out / f"{stem}_visible.png", visible_bin))
+    for path, data in outputs:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not cv2.imwrite(str(path), data):
+            raise OSError(f"Could not write {path}")
 
     if circle_info.get("found") and cfg.get("save_circle_crop"):
         circles_dir = output_dir / "circles"
@@ -597,12 +632,9 @@ def process_image(
         "image_id": stem,
         "source_image_name": image_path.name,
         "original_size": [orig_w, orig_h],
-        "output_size": [cfg["output_size"], cfg["output_size"]],
+        "output_size": [output_image.shape[1], output_image.shape[0]],
         "scale_factor": round(scale_factor, 6),
-        "letterbox_content_size": [
-            max(1, round(cropped.shape[1] * scale_factor)),
-            max(1, round(cropped.shape[0] * scale_factor)),
-        ],
+        "letterbox_content_size": list(content_size),
         "scale_source": "original_photo",
         "letterbox_offset": list(offset),
         "crop_bbox": list(crop_bbox),
@@ -628,7 +660,7 @@ def process_image(
                               else "original_resolution",
     }
     save_metadata(meta, meta_dir / f"{stem}.json")
-    print(f"  Saved → {out_img.name}  "
+    print(f"  Saved: {out_img.name}  "
           f"silhouette={silhouette_px}px  damage={damage_pct:.2f}%  "
           f"fallback={seg_public['fallback_used']}")
     return meta
@@ -650,7 +682,7 @@ def main() -> None:
                         choices=["evidence", "birefnet_primary", "mobilesam_primary",
                                  "intersection", "union"])
     parser.add_argument("--seg-resolution", type=int)
-    parser.add_argument("--output-size", type=int)
+    parser.add_argument("--output-size", type=int, help="Square letterbox size. Use 0 for the original grid.")
     parser.add_argument("--agreement-threshold", type=float)
     parser.add_argument("--remove-blue", action="store_true", default=True)
     parser.add_argument("--no-remove-blue", dest="remove_blue", action="store_false")
@@ -710,7 +742,7 @@ def main() -> None:
     print(f"  Output: {output_dir}")
     print(f"  Mode  : {cfg['hybrid']['mode']}  |  "
           f"Seg res: {cfg['segmentation_resolution']}px  |  "
-          f"Out: {cfg['output_size']}px  (letterbox, aspect-preserved)\n")
+          f"Out: {cfg['output_size'] or 'original resolution'}\n")
 
     from utils.segmentation_utils import load_birefnet, load_mobilesam, get_device
     device = get_device()
@@ -720,15 +752,15 @@ def main() -> None:
         birefnet = mobilesam = None
         print("Local paper mask runs first. BiRefNet loads only for an ambiguous photo.\n")
     else:
-        print("Loading BiRefNet_lite...", end=" ", flush=True)
+        print("Loading BiRefNet_lite...", flush=True)
         t0 = time.time()
         birefnet = load_birefnet(device)
-        print(f"{time.time()-t0:.1f}s")
+        print(f"Model ready. ({time.time()-t0:.1f}s)", flush=True)
 
-        print("Loading MobileSAM...", end=" ", flush=True)
+        print("Loading MobileSAM...", flush=True)
         t0 = time.time()
         mobilesam = load_mobilesam(device, weights=args.mobilesam_weights)
-        print(f"{time.time()-t0:.1f}s\n")
+        print(f"Model ready. ({time.time()-t0:.1f}s)", flush=True)
 
     box_prior_dir = Path(args.box_prior_dir) if args.box_prior_dir else None
     if box_prior_dir is not None:

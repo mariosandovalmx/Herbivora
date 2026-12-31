@@ -26,15 +26,18 @@ if not exist "dist" mkdir dist
 echo Building installer license text (LICENSE + third-party notices)...
 where python >nul 2>&1
 if not errorlevel 1 (
-    python "packaging\build_installer_license.py"
+    set "BUILD_PYTHON=python"
 ) else if exist "%LOCALAPPDATA%\Herbivora\Python\python.exe" (
-    "%LOCALAPPDATA%\Herbivora\Python\python.exe" "packaging\build_installer_license.py"
+    set "BUILD_PYTHON=%LOCALAPPDATA%\Herbivora\Python\python.exe"
 ) else if exist ".venv\Scripts\python.exe" (
-    ".venv\Scripts\python.exe" "packaging\build_installer_license.py"
+    set "BUILD_PYTHON=.venv\Scripts\python.exe"
 ) else (
-    echo ERROR: Python required to build packaging\installer_license.txt
+    echo ERROR: Python required to build the installer.
     exit /b 1
 )
+"%BUILD_PYTHON%" "packaging\build_installer_license.py"
+if errorlevel 1 exit /b 1
+"%BUILD_PYTHON%" "gui\sample_datasets.py" --inno > "dist\sample_files.iss"
 if errorlevel 1 exit /b 1
 if not exist "packaging\installer_license.txt" (
     echo ERROR: packaging\installer_license.txt was not created.

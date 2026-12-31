@@ -11,8 +11,12 @@ import customtkinter as ctk
 from gui.paths import PIPELINE_RESOLUTION, masks_dir, segmentation_dir
 from gui.pipeline import build_analyze_args, script_path
 from gui.image_sources import analyze_sources
+from gui.calibration import (
+    MEASUREMENT_OUTPUTS, SCALE_MODES, calibration_label, calibration_record, calibration_status,
+)
 from gui.state import ProjectState
 from gui.widgets.damage_editor import DamageEditorCarousel
+from gui.widgets.damage_summary import DamageSummaryPanel
 from gui.widgets.split_pane import SplitPane
 from gui.widgets.info_button import InfoButton
 
@@ -46,17 +50,10 @@ class AnalyzeTab(ctk.CTkFrame):
 
         ctk.CTkLabel(
             scroll, text="Damage Analysis", font=ctk.CTkFont(size=18, weight="bold")
-        ).grid(row=0, column=0, sticky="w", pady=(0, 12))
-
-        ctk.CTkLabel(
-            scroll,
-            text=f"",
-            text_color="gray",
-            anchor="w",
-        ).grid(row=1, column=0, sticky="w", pady=4)
+        ).grid(row=0, column=0, sticky="w", pady=(0, 3))
 
         adv_header = ctk.CTkFrame(scroll, fg_color="transparent")
-        adv_header.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        adv_header.grid(row=2, column=0, sticky="ew", pady=(2, 0))
         self._adv_toggle = ctk.CTkButton(
             adv_header,
             text="Advanced options  ▼",
@@ -143,47 +140,12 @@ class AnalyzeTab(ctk.CTkFrame):
         else:
             self._hide_advanced()
 
-        row_out = ctk.CTkFrame(scroll, fg_color="transparent")
-        row_out.grid(row=4, column=0, sticky="ew", pady=(12, 4))
-        ctk.CTkLabel(row_out, text="Measurement output:").pack(side="left")
-        self._output_mode_var = ctk.StringVar(value="Damage % only")
-        self._radio_pct = ctk.CTkRadioButton(
-            row_out,
-            text="Damage % only",
-            variable=self._output_mode_var,
-            value="Damage % only",
-            command=self._on_output_mode_change,
-        )
-        self._radio_pct.pack(side="left", padx=(8, 4))
-        self._radio_area = ctk.CTkRadioButton(
-            row_out,
-            text="Damage % + area (cm\u00b2)",
-            variable=self._output_mode_var,
-            value="Damage % + area (cm\u00b2)",
-            command=self._on_output_mode_change,
-        )
-        self._radio_area.pack(side="left", padx=4)
-        InfoButton(
-            row_out,
-            title="Measurement output",
-            message=(
-                "Damage % only: Reports herbivory as a percentage of total leaf area. No scale reference needed.\n\n"
-                "Damage % + area (cm²): Also computes the absolute damage area and leaf area in cm². "
-                "Requires a blue reference dot visible in the original scene photo. "
-                "Enter the dot's known diameter in mm below (default: 6.0 mm = 0.6 cm reference dot)."
-            )
-        ).pack(side="left", padx=6)
+        self._measurement_mode = ctk.CTkLabel(scroll, anchor="w", justify="left", wraplength=360)
+        self._measurement_mode.grid(row=4, column=0, sticky="ew", pady=(4, 2))
+        self.refresh_measurement_mode()
 
-        self._scale_area_row = ctk.CTkFrame(scroll, fg_color="transparent")
-        self._scale_area_row.grid(row=5, column=0, sticky="ew", pady=(0, 4))
-        ctk.CTkLabel(self._scale_area_row, text="Blue dot diameter (mm):", width=160, anchor="w").pack(side="left")
-        self._scale_area_entry = ctk.CTkEntry(self._scale_area_row, width=70)
-        self._scale_area_entry.pack(side="left", padx=8)
-        ctk.CTkLabel(
-            self._scale_area_row,
-            text="Default: 6.0 mm = 0.6 cm reference dot",
-            text_color="gray",
-        ).pack(side="left", padx=4)
+        self._calibration_status = ctk.CTkLabel(scroll, text="", anchor="w", justify="left", wraplength=360)
+        self._calibration_status.grid(row=5, column=0, sticky="ew", pady=(0, 2))
 
         ctk.CTkLabel(
             scroll,
@@ -195,10 +157,10 @@ class AnalyzeTab(ctk.CTkFrame):
             text_color="gray",
             wraplength=360,
             justify="left",
-        ).grid(row=6, column=0, sticky="w", pady=(8, 4))
+        ).grid(row=6, column=0, sticky="w", pady=(3, 2))
 
         btn_grid = ctk.CTkFrame(scroll, fg_color="transparent")
-        btn_grid.grid(row=7, column=0, sticky="ew", pady=16)
+        btn_grid.grid(row=7, column=0, sticky="ew", pady=4)
         btn_grid.grid_columnconfigure(0, weight=1)
         btn_grid.grid_columnconfigure(1, weight=1)
 
@@ -209,7 +171,7 @@ class AnalyzeTab(ctk.CTkFrame):
             font=ctk.CTkFont(weight="bold"),
             command=self._on_run,
         )
-        self._run_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4), pady=(0, 6))
+        self._run_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4), pady=(0, 3))
 
         self._edit_damage_btn = ctk.CTkButton(
             btn_grid,
@@ -220,7 +182,7 @@ class AnalyzeTab(ctk.CTkFrame):
             hover_color=("#27AE60", "#196F3D"),
             command=self._on_edit_damage,
         )
-        self._edit_damage_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0), pady=(0, 6))
+        self._edit_damage_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0), pady=(0, 3))
 
         self._open_results_btn = ctk.CTkButton(
             btn_grid,
@@ -266,19 +228,11 @@ class AnalyzeTab(ctk.CTkFrame):
             anchor="w",
             font=ctk.CTkFont(size=11),
         )
-        self._edit_hint.grid(row=8, column=0, sticky="ew", pady=(0, 8))
+        self._edit_hint.grid(row=8, column=0, sticky="ew", pady=(0, 3))
         self._edit_hint.grid_remove()
 
-        self._damage_metrics = ctk.CTkLabel(
-            scroll,
-            text="",
-            text_color=("#1b5e20", "#81c784"),
-            wraplength=340,
-            justify="left",
-            anchor="w",
-            font=ctk.CTkFont(size=15, weight="bold"),
-        )
-        self._damage_metrics.grid(row=9, column=0, sticky="ew", pady=(4, 12))
+        self._damage_summary = DamageSummaryPanel(scroll)
+        self._damage_summary.grid(row=9, column=0, sticky="ew", pady=(0, 3))
 
     def _toggle_advanced(self) -> None:
         if self._adv_visible:
@@ -298,8 +252,35 @@ class AnalyzeTab(ctk.CTkFrame):
         self._adv_toggle.configure(text="Advanced options  ▼")
         self._adv_frame.grid_remove()
 
-    def _on_damage_metrics(self, text: str) -> None:
-        self._damage_metrics.configure(text=text or "")
+    def _on_damage_metrics(self, payload) -> None:
+        if isinstance(payload, str):
+            self._calibration_status.configure(text="")
+            self._damage_summary.clear()
+            self._edit_damage_btn.configure(state="disabled")
+            return
+        if not isinstance(payload, dict):
+            return
+        self._edit_damage_btn.configure(
+            state="disabled" if payload.get("empty") or payload.get("readonly") else "normal"
+        )
+        record = payload.get("calibration")
+        if record is None:
+            self._calibration_status.configure(text="")
+        else:
+            mode = self._state.batch_scale_mode()
+            if mode == "none":
+                record = calibration_record("not_requested", reason="Project is set to No Scale")
+            status = calibration_status(record)
+            color = {
+                "calibrated": ("#21663c", "#8bdfab"),
+                "failed": ("#a52520", "#ff9a96"),
+                "invalid": ("#a52520", "#ff9a96"),
+            }.get(status, ("#795311", "#f0ce73"))
+            self._calibration_status.configure(text=f"Calibration: {calibration_label(record)}", text_color=color)
+        if payload.get("empty"):
+            self._damage_summary.clear()
+        else:
+            self._damage_summary.set_metrics(payload)
 
     def _on_edit_active_changed(self, active: bool) -> None:
         if active:
@@ -337,13 +318,14 @@ class AnalyzeTab(ctk.CTkFrame):
             row=row_hint, column=0, columnspan=3, sticky="w", padx=10, pady=(2, 8)
         )
 
-    def _on_output_mode_change(self, value: str | None = None) -> None:
-        """Show/hide the blue dot area entry based on selected output mode."""
-        val = value or self._output_mode_var.get()
-        if val == "Damage % + area (cm\u00b2)":
-            self._scale_area_row.grid()
-        else:
-            self._scale_area_row.grid_remove()
+    def refresh_measurement_mode(self):
+        mode = self._state.batch_scale_mode()
+        if getattr(self, "_displayed_scale_mode", None) == mode:
+            return
+        self._displayed_scale_mode = mode
+        self._measurement_mode.configure(text=f"Project: {SCALE_MODES[mode]}\nMeasurement outputs: {MEASUREMENT_OUTPUTS[mode]}")
+        if hasattr(self, "_carousel") and hasattr(self, "_calibration_status"):
+            self._carousel._update_metrics_label()
 
     def load_from_state(self) -> None:
         self._state.apply_fixed_pipeline_resolution()
@@ -364,18 +346,7 @@ class AnalyzeTab(ctk.CTkFrame):
             self._white_hole_adaptive.deselect()
         self._on_white_hole_auto_toggle()
         self._state.superficial_damage = True
-        # Measurement output
-        if not self._state.remove_blue:
-            self._radio_area.configure(state="disabled")
-            self._output_mode_var.set("Damage % only")
-            self._state.report_area_cm2 = False
-        else:
-            self._radio_area.configure(state="normal")
-            mode = "Damage % + area (cm\u00b2)" if self._state.report_area_cm2 else "Damage % only"
-            self._output_mode_var.set(mode)
-        self._scale_area_entry.delete(0, "end")
-        self._scale_area_entry.insert(0, str(self._state.birefnet_known_diameter_mm))
-        self._on_output_mode_change()
+        self.refresh_measurement_mode()
         if self._state.analyze_advanced_expanded:
             self._show_advanced()
         else:
@@ -384,7 +355,9 @@ class AnalyzeTab(ctk.CTkFrame):
         self.refresh_preview()
 
     def refresh_preview(self) -> None:
-        self._carousel.set_sources(analyze_sources(self._state))
+        self._carousel.set_sources(
+            analyze_sources(self._state), default_key=self._carousel.current_source_key,
+        )
 
     def sync_to_state(self) -> None:
         self._state.apply_fixed_pipeline_resolution()
@@ -413,14 +386,6 @@ class AnalyzeTab(ctk.CTkFrame):
             self._state.white_hole_edge_band = 2
         self._state.white_hole_adaptive = bool(self._white_hole_adaptive.get())
         self._state.superficial_damage = True
-        self._state.report_area_cm2 = (self._output_mode_var.get() == "Damage % + area (cm\u00b2)")
-        import math as _math
-        try:
-            _d_mm = float(self._scale_area_entry.get().strip() or "6.0")
-        except ValueError:
-            _d_mm = 6.0
-        self._state.birefnet_known_diameter_mm = _d_mm
-        self._state.scale_area_cm2 = _math.pi * (_d_mm / 2) ** 2 / 100
         self._state.roi_mode = CONTOUR_ROI_MODE
         self._on_change()
 
@@ -472,7 +437,7 @@ class AnalyzeTab(ctk.CTkFrame):
     def _on_export_measurements(self) -> None:
         from tkinter import filedialog
 
-        from gui.export_measurements import build_measurement_rows, write_measurements
+        from gui.export_measurements import build_measurement_rows, write_readable_measurements
         from gui.paths import analyzed_dir
 
         self.sync_to_state()
@@ -494,7 +459,7 @@ class AnalyzeTab(ctk.CTkFrame):
             )
             return
 
-        include_cm2 = bool(self._state.report_area_cm2)
+        include_cm2 = self._state.reports_physical_area()
         path = filedialog.asksaveasfilename(
             title="Export measurements",
             defaultextension=".csv",
@@ -508,21 +473,26 @@ class AnalyzeTab(ctk.CTkFrame):
         if not path:
             return
 
+        if Path(path).resolve() == csv_path.resolve():
+            messagebox.showerror("Choose another file", "results.csv stores the project's analysis data.")
+            return
+
         try:
-            rows = build_measurement_rows(an, include_cm2=include_cm2)
+            rows = build_measurement_rows(
+                an, include_cm2=include_cm2, project_scale_mode=self._state.batch_scale_mode(),
+            )
             if not rows:
                 messagebox.showwarning(
                     "Empty results",
                     "results.csv has no data rows to export.",
                 )
                 return
-            write_measurements(Path(path), rows, include_cm2=include_cm2)
+            write_readable_measurements(Path(path), rows, percentages=True, areas=include_cm2)
         except Exception as e:
             messagebox.showerror("Export failed", str(e))
             return
 
-        mode = "Damage % + area (cm²)" if include_cm2 else "Damage % only"
         messagebox.showinfo(
             "Export complete",
-            f"Saved {len(rows)} leaf measurement(s) ({mode}).\n\n{path}",
+            f"Saved {len(rows)} leaf measurement(s).\n\n{path}",
         )

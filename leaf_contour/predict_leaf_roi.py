@@ -27,7 +27,16 @@ from bg_normalize import normalize_white_background_bgr  # noqa: E402
 from leaf_mask_postprocess import refine_leaf_mask  # noqa: E402
 from overlay_viz import overlay_leaf  # noqa: E402
 
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+def _preferred_device() -> str:
+    if torch.cuda.is_available():
+        return "cuda"
+    mps = getattr(torch.backends, "mps", None)
+    if mps is not None and mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+DEVICE = _preferred_device()
 ENCODER = "resnet34"
 REFINE_CHOICES = ("raw", "mask", "closed", "hull", "complete", "bridged", "perforated")
 

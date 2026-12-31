@@ -13,7 +13,7 @@ from gui.paths import (
     resolve_unet_shape_for_state,
     white_bg_dir,
 )
-from gui.pipeline import build_contour_step, copy_leaf_masks_to_segmentation
+from gui.pipeline import build_contour_step
 from gui.image_sources import contour_sources
 from gui.state import ProjectState
 from gui.widgets.contour_editor import ContourEditorCarousel, CONTOUR_EDIT_KEY
@@ -233,18 +233,18 @@ class ContourTab(ctk.CTkFrame):
         self.after(50, lambda: getattr(self._carousel, "_ensure_view_fitted", lambda: None)())
         self.after(200, lambda: getattr(self._carousel, "_ensure_view_fitted", lambda: None)())
 
-    def sync_to_state(self) -> None:
+    def sync_to_state(self, *, notify: bool = True) -> None:
         self._state.contour_method = "recon_unet_shape"
         self._state.leaf_normalize_bg = True
         shape = self._shape_selector.get_shape()
         self._state.contour_morphology = shape if shape in MORPHOLOGY_CHOICES else "auto"
         self._state.contour_legacy_auto = False
         self._state.contour_reference_manifest = ""
-        self._refresh_active_model_label()
-        self._on_change()
+        if notify:
+            self._refresh_active_model_label()
+            self._on_change()
 
     def _validate(self) -> bool:
-        self.sync_to_state()
         out = self._state.output_path()
         if out is None:
             messagebox.showerror("Error", "Please define the output folder in Project tab.")
@@ -282,16 +282,13 @@ class ContourTab(ctk.CTkFrame):
         return True
 
     def _on_run(self) -> None:
-        if self._validate() and self._run_cb:
+        if self._run_cb:
             self._run_cb(filename=None)
 
     def build_steps(self, filename: str | None = None) -> list[tuple[str, Path, list[str]]]:
         return [build_contour_step(self._state, filename=filename)]
 
     def post_success(self, log) -> None:
-        out = self._state.output_path()
-        if out:
-            copy_leaf_masks_to_segmentation(out, log)
         # Force Overlay contour so the predicted U-Net result is visible
         self._carousel.set_sources(
             contour_sources(self._state),

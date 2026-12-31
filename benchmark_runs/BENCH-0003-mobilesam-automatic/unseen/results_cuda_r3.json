@@ -1,0 +1,139 @@
+{
+ "meta": {
+  "device": "cuda",
+  "gpu": "NVIDIA GeForce RTX 3060 Laptop GPU",
+  "threads": 8,
+  "torch": "2.16.0+cu132",
+  "repeats": 1,
+  "model_load": {
+   "mobilesam_s": 0.66,
+   "birefnet_s": 6.64
+  },
+  "peak_gpu_mb": 1732
+ },
+ "rows": [
+  {
+   "photo": "bicho_mineiro208",
+   "method": "S6_fuse",
+   "seconds": 1.744,
+   "area_px": 4335451,
+   "flags": [
+    "outline_disagreement",
+    "mobilesam_missed_tissue",
+    "disputed_shadow_or_pale_tissue"
+   ],
+   "sam_score": 0.8798,
+   "outline_iou": 0.5967,
+   "added_frac": 0.14187,
+   "opened_frac": 0.64927,
+   "disputed_frac": 0.06941,
+   "dropped_frac": 0.00156,
+   "paper_noise": 1.01
+  },
+  {
+   "photo": "bicho_mineiro208",
+   "method": "S5_birefnet",
+   "seconds": 2.266,
+   "area_px": 4598830,
+   "flags": [],
+   "sam_score": 0.9868,
+   "outline_iou": 0.9765,
+   "added_frac": 0.0014,
+   "opened_frac": 0.01057,
+   "disputed_frac": 0.00824,
+   "dropped_frac": 2e-05,
+   "paper_noise": 1.76
+  },
+  {
+   "photo": "bicho_mineiro208",
+   "method": "S3_crop",
+   "seconds": 1.348,
+   "area_px": 4620135,
+   "flags": [],
+   "sam_score": 0.9864034652709961,
+   "birefnet": true
+  },
+  {
+   "photo": "bicho_mineiro221",
+   "method": "S6_fuse",
+   "seconds": 1.891,
+   "area_px": 5272452,
+   "flags": [
+    "leaf_touches_image_border"
+   ],
+   "sam_score": 0.9783,
+   "outline_iou": 0.9887,
+   "added_frac": 0.00212,
+   "opened_frac": 3e-05,
+   "disputed_frac": 0.00918,
+   "dropped_frac": 1e-05,
+   "paper_noise": 2.7
+  },
+  {
+   "photo": "bicho_mineiro221",
+   "method": "S5_birefnet",
+   "seconds": 2.499,
+   "area_px": 5273178,
+   "flags": [
+    "leaf_touches_image_border"
+   ],
+   "sam_score": 0.9849,
+   "outline_iou": 0.9881,
+   "added_frac": 0.00187,
+   "opened_frac": 0.00075,
+   "disputed_frac": 0.00653,
+   "dropped_frac": 1e-05,
+   "paper_noise": 2.77
+  },
+  {
+   "photo": "bicho_mineiro221",
+   "method": "S3_crop",
+   "seconds": 1.478,
+   "area_px": 5299259,
+   "flags": [],
+   "sam_score": 0.9891347885131836,
+   "birefnet": true
+  },
+  {
+   "photo": "tomato__LM (108)",
+   "method": "S6_fuse",
+   "seconds": 2.254,
+   "area_px": 11460,
+   "flags": [
+    "outline_disagreement",
+    "disputed_shadow_or_pale_tissue",
+    "anomalous_area"
+   ],
+   "sam_score": 0.9412,
+   "outline_iou": 0.1241,
+   "added_frac": 0.0,
+   "opened_frac": 558.2185,
+   "disputed_frac": 6.77705,
+   "dropped_frac": 0.0,
+   "paper_noise": 2.91
+  },
+  {
+   "photo": "tomato__LM (108)",
+   "method": "S5_birefnet",
+   "seconds": 3.072,
+   "area_px": 920416,
+   "flags": [],
+   "sam_score": 0.9954,
+   "outline_iou": 0.968,
+   "added_frac": 0.0,
+   "opened_frac": 0.00077,
+   "disputed_frac": 0.01431,
+   "dropped_frac": 0.0,
+   "paper_noise": 2.76
+  },
+  {
+   "photo": "tomato__LM (108)",
+   "method": "S3_crop",
+   "seconds": 2.897,
+   "area_px": 920215,
+   "flags": [],
+   "sam_score": 0.9855830669403076,
+   "birefnet": true
+  }
+ ]
+}

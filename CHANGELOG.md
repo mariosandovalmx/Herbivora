@@ -5,9 +5,72 @@ All notable changes to Herbivora are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Segmentation offers **D. MobileSAM automatic** for one leaf per photo without clicks. It keeps small holes open and flags uncertain photos for review. BiRefNet runs only when a photo needs a second check. Method A remains the default.
+
+- The segmentation method menus, including **Re-analyze this photo**, group the methods under **Auto** (A, B, D) and **Manual** (C).
+
+- In the interactive review, **Enter** accepts the mask and moves to the next photo. The buttons remain.
+
+- Sample photos now live in `sample_runs/`, replacing the `test_imgs - *` folders.
+
+- Added **Cite Herbivora** to the toolbar with plain-text and BibTeX copying for the installed version.
+
+- Project now offers No scale, Blue circle / scale and Mixed batch samples.
+  Each selection sets the scale mode, restores working photos and keeps results
+  in a separate folder. Release packages use the same list of 23 original files.
+
+- Project supports flat image folders and records progress per photo so a batch can resume without reprocessing completed stages.
+- Project offers No Scale, Blue Circle / Scale and Mixed Batch. Analysis and CSV report calibration status. Herbivory percentages are available without calibration, and physical areas require valid calibration.
+- Interactive MobileSAM review supports Only leaf and Leaf + Scale, zoom, draft recovery and a batch circle diameter.
+
+### Changed
+
+- Segmentation keeps the photo name in the lower scale bar, moves the photo counter above the image, and reports segmentation review flags in batch review.
+- Startup says Starting Herbivora. Analysis, Contour and AI segmentation report model loading when it happens.
+
+- Renamed the batch toolbar buttons to **Review current batch** and **Reopen last batch**. The first opens the current project's progress panel, and the second restores the last saved batch and opens its panel. Neither starts processing automatically.
+
+- Enlarged the startup screen and centered it on the active monitor on Windows. The screen uses the Herbivora logo, a larger wordmark and high-contrast loading text.
+
+- Analysis uses a color-vision-friendly overlay palette and colored circles in the damage preview.
+- The Analysis viewer includes the saved Contour / ROI overlay and the segmented leaf on a white background. The measurement export groups readable columns by damage type and uses the Project scale settings for percentages and calibrated areas.
+- Analysis shows the herbivory percentage in the damage table and removes the duplicate percentage above it.
+
+- Analysis uses a more compact layout and keeps all four damage preview rows visible, with overlay color markers and a bold herbivory total.
+
+- Interactive segmentation uses the Project input folder directly. The Choose photos and Use folder buttons were removed.
+
+- Interactive segmentation opens when Run segmentation is pressed. The maximized review window closes after completion and returns the results to the carousel.
+- Re-analyze this photo opens a method chooser for the selected image. Successful replacement updates its segmented image and mask.
+- Correct scale is available in Segmentation for Blue Circle / Scale projects and supports drawing the circle manually. The other per-photo scale buttons and the standalone LeafSnap session button were removed from the normal workflow.
+- On compatible checkpoints, Analysis and CSV report necrotic damage separately. Legacy Rust labels map to necrotic damage. Herbivory includes marginal and lamina damage only.
+- Increased GUI typography and control scaling by 25%. The Use sample images dropdown entries use an explicit 18-point font.
+- Contour / ROI streams progress during execution and reduces repeated full-resolution refinement work. Preview and carousel updates reduce unnecessary image loading.
+- Release builders use an explicit list of 23 sample photos and exclude generated sample results, sample_runs and the legacy sample folder. The macOS upgrade preserves existing sample runs.
+
+### Fixed
+- Batch review separates enclosed-gap advisories from failed segmentation outputs and explains when Analysis is stale because the contour mask changed.
+- The global toolbar keeps its position across tabs and when the log panel opens or closes.
+- Analysis keeps the selected leaf's saved measurements visible when switching to Contour / ROI or the segmented leaf view.
+- Fixed an Analysis preview initialization error that prevented the main window from opening.
+
+- Automatic segmentation can recover enclosed leaf tissue in conservative cases where the result would otherwise discard discolored tissue and show white patches. Ambiguous areas still require review.
+- Single-photo replacement validates the new mask before substituting outputs, including when switching to Otsu + LAB.
+- GPU inference now stays available after install. The previous CUDA 12.4 wheels were older than the torchvision build required by `requirements.txt`, so pip replaced them with CPU PyTorch. The installer now picks a CUDA wheel that matches the NVIDIA driver and restores that build after the other packages.
+- Contour / ROI in the GUI no longer forces CPU. Segmentation, contour, and analysis use CUDA or Apple Metal automatically when the installed PyTorch build can see the GPU.
+- Launching Herbivora repairs a CPU-only environment when an NVIDIA GPU is present, so existing installs and GitHub downloads can start using the GPU without a manual reinstall.
+- White-background segmentation (`segmentation/segment_intact.py`) no longer keeps only the petiole on dry or brown leaves. Components were ranked by area × greenness, so a lamina with negative greenness lost to the petiole. The largest component is now kept, plus any component at least 2 % of its area; the saturation filter for cast shadows and the blue scale-dot exclusion are unchanged. A detached piece under 2 %, such as a small separated petiole, is left out of the mask. Covered by `tests/test_segment_intact.py`.
+
 ## [1.4.5] — 2026-12-09
 
 ### Added
+- The Analysis view separates margin loss (orange) from enclosed lamina loss (blue). Necrosis is not estimated.
+- Flavia curation records the historical 84-leaf tissue exclusion and two additional full-resolution failures (`2284`, `2543`), staging 1,821 leaves instead of an undocumented 1,823 or the raw 1,907.
+- Opt-in six-class Analysis retraining schema `analysis-v6` (background, marginal damage, lamina damage, necrotic damage, frass/dirt, and undamaged leaf) under `analysis_model_retraining/`. The published four-class checkpoint and the default measurements are unchanged, and fitting stays blocked until the human annotation gate is complete.
 - Headless runs with `herbivora_batch.py`. Each output folder records source, weight, and stage hashes in `run_manifest.json`.
 - Opt-in damage schema `damage-v2` (chewing tissue loss, frass, undamaged tissue, mine, necrosis, and tear), trained with `train_damage.py`. Legacy measurements remain the default until a damage-v2 checkpoint is used.
 - Hybrid segmentation can fuse BiRefNet and MobileSAM from leaf color and model agreement, and it flags pixels that fail those checks for review.
@@ -16,6 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A contour training manifest can be audited before fine-tuning, and a headless run can align an intact reference leaf from two landmarks and exclude marked natural openings.
 
 ### Changed
+- Margin and lamina estimates no longer classify every damage component that touches the green rim as marginal loss. Marginal loss is damage connected to missing tissue that opens through the reconstructed contour; lamina loss is damage in an enclosed hole, including gray paper holes. `damage_px` and `damage_pct` are unchanged. Damage on tissue that remains present stays red and in the total only.
 - The Contour tab now offers only Auto or a selected leaf type. The legacy Auto checkbox and the reference/openings buttons are no longer shown.
 - Auto contour selection now falls back to the Entire/smooth specialist and marks the leaf for review when the initially selected candidate infers more area than the visible tissue or has low agreement on added tissue. Contour metadata records the initial candidate, final candidate, decision reason, candidate metrics, and operational thresholds. These thresholds were not tuned on the bundled test images.
 

@@ -1,0 +1,171 @@
+[
+ {
+  "photo": "Leaf_Hole (1)",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.9994,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "Leaf_Hole (1)",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.997,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "Leaf_Hole (1)",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.9994,
+  "flags": [
+   "passes_disagree"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "Leaf_Hole (1)",
+  "corruption": "empty",
+  "iou_with_normal": 0.9994,
+  "flags": [
+   "passes_disagree"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_234036988",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.9999,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_234036988",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.9998,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_234036988",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.9999,
+  "flags": [
+   "passes_disagree"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_234036988",
+  "corruption": "empty",
+  "iou_with_normal": 0.9999,
+  "flags": [
+   "passes_disagree"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_235044007",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.999,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_235044007",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.9976,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_235044007",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.999,
+  "flags": [
+   "passes_disagree"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260525_235044007",
+  "corruption": "empty",
+  "iou_with_normal": 0.999,
+  "flags": [
+   "passes_disagree"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260810_235721011",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 0.9998,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260810_235721011",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.9984,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260810_235721011",
+  "corruption": "blank_paper",
+  "iou_with_normal": 0.9998,
+  "flags": [
+   "passes_disagree"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260810_235721011",
+  "corruption": "scale_circle",
+  "iou_with_normal": 0.9998,
+  "flags": [
+   "passes_disagree"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20260810_235721011",
+  "corruption": "empty",
+  "iou_with_normal": 0.9998,
+  "flags": [
+   "passes_disagree"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20261209_045747156",
+  "corruption": "half_leaf_missing",
+  "iou_with_normal": 1.0,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20261209_045747156",
+  "corruption": "holes_filled_and_dilated",
+  "iou_with_normal": 0.9996,
+  "flags": [],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20261209_045747156",
+  "corruption": "blank_paper",
+  "iou_with_normal": 1.0,
+  "flags": [
+   "passes_disagree"
+  ],
+  "outcome": "unchanged"
+ },
+ {
+  "photo": "PXL_20261209_045747156",
+  "corruption": "empty",
+  "iou_with_normal": 1.0,
+  "flags": [
+   "passes_disagree"
+  ],
+  "outcome": "unchanged"
+ }
+]

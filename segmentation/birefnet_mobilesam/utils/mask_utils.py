@@ -114,12 +114,12 @@ def largest_component_centroid(mask: np.ndarray) -> tuple[int, int]:
     return int(xs.mean()), int(ys.mean())
 
 
-def fill_holes(mask: np.ndarray) -> np.ndarray:
+def fill_holes(mask: np.ndarray, *, connectivity: int = 4) -> np.ndarray:
     """Fill enclosed holes in a boolean mask.
 
     The frame is padded so the flood can start outside the leaf even when the
-    leaf touches the border. ``flags=4`` matches the 4-neighbour structure used
-    by ``binary_fill_holes``.
+    leaf touches the border. The default matches scipy's four-neighbour fill.
+    Eight neighbours also keep diagonally open gaps connected to the exterior.
     """
     binary = np.asarray(mask, dtype=bool)
     height, width = binary.shape[:2]
@@ -128,7 +128,7 @@ def fill_holes(mask: np.ndarray) -> np.ndarray:
     canvas = np.zeros((height + 2, width + 2), np.uint8)
     canvas[1:-1, 1:-1] = binary.astype(np.uint8)
     flood_mask = np.zeros((height + 4, width + 4), np.uint8)
-    cv2.floodFill(canvas, flood_mask, (0, 0), 2, flags=4)
+    cv2.floodFill(canvas, flood_mask, (0, 0), 2, flags=connectivity)
     holes = canvas[1:-1, 1:-1] == 0
     return binary | holes
 

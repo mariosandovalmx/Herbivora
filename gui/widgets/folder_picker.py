@@ -23,6 +23,7 @@ class PathPickerRow(ctk.CTkFrame):
         self.grid_columnconfigure(1, weight=1)
         self._is_dir = is_dir
         self._filetypes = filetypes or [("PyTorch", "*.pth"), ("All Files", "*.*")]
+        self._notify_changes = True
         self._change_cb: Callable[[], None] | None = None
 
         ctk.CTkLabel(self, text=label, width=160, anchor="w").grid(
@@ -41,14 +42,21 @@ class PathPickerRow(ctk.CTkFrame):
         self._change_cb = cb
 
     def _on_var_change(self, *_) -> None:
-        if self._change_cb:
+        if self._notify_changes and self._change_cb:
             self._change_cb()
 
     def get(self) -> str:
         return self._var.get().strip()
 
-    def set(self, value: str) -> None:
-        self._var.set(value)
+    def set(self, value: str, *, notify: bool = True) -> None:
+        if self._var.get() == value:
+            return
+        previous = self._notify_changes
+        self._notify_changes = notify
+        try:
+            self._var.set(value)
+        finally:
+            self._notify_changes = previous
 
     def _browse(self) -> None:
         if self._is_dir:

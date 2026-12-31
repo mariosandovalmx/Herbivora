@@ -202,7 +202,7 @@ sync_payload() {
   if [[ -d "$APP_DIR" && "$installed_version" != "$payload_version" ]]; then
     echo "Upgrading $installed_version -> $payload_version: clearing old program files."
     find "$APP_DIR" -mindepth 1 -maxdepth 1 \
-      ! -name '.venv' ! -name 'models' -exec rm -rf {} + 2>/dev/null
+      ! -name '.venv' ! -name 'models' ! -name 'sample_runs' ! -name 'test_imgs' -exec rm -rf {} + 2>/dev/null
   fi
 
   mkdir -p "$APP_DIR"

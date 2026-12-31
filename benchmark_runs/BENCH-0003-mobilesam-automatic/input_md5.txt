@@ -1,0 +1,13 @@
+3fed0ac825eb3f9fbcefdabaefb80b26 *test_imgs - Mixed batch/Leaf_Hole (1).jpg
+5a62f780377adaa2328a87112d7a09a5 *test_imgs - Mixed batch/Leaf_Hole (194).jpg
+7917260e68c3e2ea24f069bd2948986d *test_imgs - Mixed batch/Leaf_Hole (367).jpg
+c03f6fad2466b79151b5be7357979620 *test_imgs - Mixed batch/PXL_20260525_234036988.jpg
+4415908343d3dfc85b352ff43ae5050d *test_imgs - Mixed batch/PXL_20260525_234116142.jpg
+acf1fd990e0b0c9b04a5fcda05ff983e *test_imgs - Mixed batch/PXL_20260525_234924825.jpg
+134a7b99ea328ab7d8be7593a460f025 *test_imgs - Mixed batch/PXL_20260525_235044007.jpg
+2bd5e290b6da0286bb1df4e48901f3bc *test_imgs - Mixed batch/PXL_20260525_235435985.jpg
+3aa8861b0980b1846848a803e87a2b0f *test_imgs - Mixed batch/PXL_20260525_235442773.jpg
+36359c482f3d1b48431c8a23ac80c670 *test_imgs - Mixed batch/PXL_20260810_235721011.jpg
+fb0f1166c4c2fee795a563ddfe3653d3 *test_imgs - Mixed batch/PXL_20261209_044825577.jpg
+8d14d9374a27f3ab747ffe1f3626e50d *test_imgs - Mixed batch/PXL_20261209_045732057.jpg
+af57bdaea18a1b7c13e2a9b5a05c2cf0 *test_imgs - Mixed batch/PXL_20261209_045747156.jpg

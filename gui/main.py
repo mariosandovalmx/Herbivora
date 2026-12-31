@@ -86,6 +86,14 @@ def main() -> None:
         )
         sys.exit(1)
 
+    try:
+        from torch_device import ensure_torch_matches_hardware, restart_current_process
+
+        if ensure_torch_matches_hardware():
+            restart_current_process()
+    except Exception as exc:  # noqa: BLE001
+        print(f"WARNING: GPU PyTorch repair failed ({exc}). Continuing with the current build.")
+
     # Do not create a separate tk.Tk() splash root: destroying it on Windows can
     # post WM_QUIT and make mainloop() exit right after the real window opens.
     # Splash is shown as a Toplevel inside HerbivoraApp construction instead.

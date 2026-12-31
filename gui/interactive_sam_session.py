@@ -609,8 +609,13 @@ class InteractiveSamSession:
         mobilesam_weights: str | None = None,
         log: Callable[[str], None] | None = None,
         should_cancel: Callable[[], bool] | None = None,
+        journal_path: Path | None = None,
+        automatic: bool = False,
     ) -> tuple[int, int]:
-        """Run BiRefNet + MobileSAM on a folder, keeping models loaded in the GUI process."""
+        """Run method A on a folder, or method D when ``automatic`` is set.
+
+        Models stay loaded in the GUI process. Method D loads each one on first use.
+        """
         from image_io import VALID_IMAGE_EXTENSIONS
 
         input_dir = Path(input_dir)
@@ -626,8 +631,41 @@ class InteractiveSamSession:
         if not images:
             raise RuntimeError(f"No images found in {input_dir}")
 
+        from gui.batch_journal import BatchJournal, file_stamp
+
+        journal = BatchJournal(journal_path) if journal_path else None
+        settings = ("birefnet", known_diameter_mm, hybrid_mode, seg_resolution, output_size,
+                    agreement_threshold, remove_blue, file_stamp(mobilesam_weights),
+                    file_stamp(_BIREFNET_DIR / "config.yaml"), "enclosed-v2")
+        if automatic:
+            from segmentation.mobilesam_auto import VERSION
+
+            settings = (VERSION, known_diameter_mm, output_size, remove_blue,
+                        file_stamp(mobilesam_weights), file_stamp(_BIREFNET_DIR / "config.yaml"))
+        signatures = {path: BatchJournal.signature(file_stamp(path), settings) for path in images}
+        if journal:
+            def completed(path):
+                meta = output_dir / "metadata" / f"{path.stem}.json"
+                cached = journal.lookup("Segmentation", path.name, signatures[path], (meta,))
+                if cached and cached[0] == "Review" and cached[1] is None:
+                    return True
+                return journal.lookup(
+                    "Segmentation", path.name, signatures[path],
+                    (output_dir / "white_bg" / f"{path.stem}.png",
+                     output_dir / "masks" / f"{path.stem}_mask.png", meta),
+                )
+
+            images = [path for path in images if not completed(path)]
+            if not images:
+                if log:
+                    log("Segmentation: all outputs already saved.")
+                return 0, 0
+
         self._ensure_path()
-        if hybrid_mode == "evidence":
+        if automatic:
+            if log:
+                log("MobileSAM runs on every photo. BiRefNet loads only if a photo needs a second check.")
+        elif hybrid_mode == "evidence" and journal is None:
             if log:
                 log("Local paper mask runs first. BiRefNet loads only for an ambiguous photo.")
         else:
@@ -648,15 +686,18 @@ class InteractiveSamSession:
         )
         cfg["mobilesam_weights"] = mobilesam_weights
         output_dir.mkdir(parents=True, exist_ok=True)
+        options = {}
+        if automatic:
+            options["segmenter"] = self._automatic_segmenter(cfg, mobilesam_weights, log)
 
         if log:
             log(
-                f"BiRefNet + MobileSAM\n"
+                f"{'MobileSAM automatic' if automatic else 'BiRefNet + MobileSAM'}\n"
                 f"  Input : {input_dir}  ({len(images)} images)\n"
                 f"  Output: {output_dir}\n"
-                f"  Mode  : {cfg['hybrid']['mode']}  |  "
+                f"  Mode  : {'mobilesam_automatic' if automatic else cfg['hybrid']['mode']}  |  "
                 f"Seg res: {cfg['segmentation_resolution']}px  |  "
-                f"Out: {cfg['output_size']}px"
+                f"Out: {cfg['output_size'] or 'original resolution'}"
             )
 
         ok = review = failed = 0
@@ -664,10 +705,12 @@ class InteractiveSamSession:
         for i, img_path in enumerate(images, 1):
             if should_cancel and should_cancel():
                 if log:
-                    log("BiRefNet batch cancelled.")
+                    log("Segmentation batch cancelled.")
                 break
             if log:
                 log(f"[{i}/{n}] {img_path.name}")
+            if journal:
+                journal.save("Segmentation", img_path.name, signatures[img_path], "Running")
             try:
                 result = process_image(
                     img_path,
@@ -677,8 +720,20 @@ class InteractiveSamSession:
                     self._mobilesam,
                     remove_blue=remove_blue,
                     save_debug=True,
+                    **options,
                 )
                 accepted = bool(result) and result.get("segmentation", {}).get("accepted", True)
+                if journal:
+                    reasons = (result or {}).get("segmentation", {}).get("abstain_reasons", [])
+                    if automatic:
+                        from segmentation.mobilesam_auto import REVIEW_NOTES
+
+                        reasons = [REVIEW_NOTES.get(reason, reason) for reason in reasons]
+                    journal.save("Segmentation", img_path.name, signatures[img_path],
+                                 "Done" if accepted else "Review" if result else "Failed",
+                                 ", ".join(reasons) or ("" if accepted else
+                                 "Low confidence" if result else "No mask generated"),
+                                 f"{img_path.stem}.png" if result and result.get("output_path") else None)
                 if accepted:
                     ok += 1
                 elif result:
@@ -690,12 +745,35 @@ class InteractiveSamSession:
                     failed += 1
             except Exception as e:
                 failed += 1
+                if journal:
+                    journal.save("Segmentation", img_path.name, signatures[img_path], "Failed", str(e))
                 if log:
                     log(f"  ERROR: {e}")
 
         if log:
             log(f"Done: {ok} accepted, {review} need review, {failed} failed.")
-        return ok, review + failed
+            if automatic and review:
+                log("Check the flagged photos in Review current batch. To correct one, use "
+                    "Re-analyze this photo and choose C. Interactive segmentation.")
+        return ok + review, failed
+
+    def _automatic_segmenter(self, cfg, weights, log):
+        """Method D engine. It requests the session models only when a photo needs them."""
+        from segmentation.mobilesam_auto import AutoSegmenter
+        from utils.segmentation_utils import get_device
+
+        if self._device is None:
+            self._device = get_device()
+
+        def mobilesam():
+            self.ensure_mobilesam(log=log, weights=weights)
+            return self._mobilesam
+
+        def birefnet():
+            self.ensure_birefnet(log=log)
+            return self._birefnet
+
+        return AutoSegmenter(cfg, mobilesam, birefnet, self._device, log or (lambda _line: None))
 
     def finalize_batch(
         self,

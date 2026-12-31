@@ -109,3 +109,11 @@ hf_cache/
 # Leftovers next to the bundled demo photos (keep only test_imgs/*.jpg)
 test_imgs/segmentation/
 test_imgs/analyzed/
+
+# Project samples: keep only original top-level JPEGs, not the results beside them.
+/sample_runs/*/*
+!/sample_runs/*/*.jpg
+
+# Benchmark output images stay local; scripts, criteria and tables are tracked.
+/benchmark_runs/**/*.png
+/benchmark_runs/**/*.jpg

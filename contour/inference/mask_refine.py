@@ -7,7 +7,6 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from scipy import ndimage
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -15,6 +14,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from contour.inference.gap_detector import classify_morphology
 from leaf_contour.contour_bridge import bridge_exterior_gaps
+from segmentation.birefnet_mobilesam.utils.mask_utils import fill_holes
 
 try:
     from leaf_contour.petiole_utils import combined_exclusion_mask as _combined_excl
@@ -183,7 +183,7 @@ def _clip_added_paper(
     paper = _paper_like_pixels(bgr, white_thresh=white_thresh)
     remove = added & paper
     if preserve_internal_holes:
-        holes = ndimage.binary_fill_holes(partial_bool) & ~partial_bool
+        holes = fill_holes(partial_bool) & ~partial_bool
         remove = remove & ~holes
     if preserve_hull_gaps:
         keep = _bite_like_hull_gaps(
@@ -288,11 +288,15 @@ def _symmetric_entire_envelope(
     edges = np.linspace(t_min, t_max, nb + 1)
     centers = 0.5 * (edges[:-1] + edges[1:])
     half_w = np.full(nb, np.nan, dtype=np.float64)
+    # Keep the old half-open intervals and include t_max in the last bin.
+    bins = np.minimum(np.searchsorted(edges, t, side="right") - 1, nb - 1)
+    order = np.argsort(bins, kind="stable")
+    endpoints = np.r_[0, np.cumsum(np.bincount(bins, minlength=nb))]
+    grouped = n[order]
     for i in range(nb):
-        sel = (t >= edges[i]) & (t < edges[i + 1] if i < nb - 1 else t <= edges[i + 1])
-        if not np.any(sel):
+        ni = grouped[endpoints[i]:endpoints[i + 1]]
+        if not ni.size:
             continue
-        ni = n[sel]
         left = ni[ni <= 0]
         right = ni[ni >= 0]
         left_w = float(np.percentile(-left, 97)) if left.size else 0.0
@@ -321,13 +325,17 @@ def _symmetric_entire_envelope(
         half_w = np.convolve(padded, kernel, mode="valid")
 
     h, w = partial_bool.shape
-    yy, xx = np.indices((h, w))
-    rel_x = xx.astype(np.float64) - mean[0]
-    rel_y = yy.astype(np.float64) - mean[1]
-    tt = rel_x * tang[0] + rel_y * tang[1]
-    nn = rel_x * normal[0] + rel_y * normal[1]
-    hw = np.interp(tt, centers, half_w, left=0.0, right=0.0)
-    envelope = (tt >= t_min) & (tt <= t_max) & (np.abs(nn) <= hw)
+    rel_x = np.arange(w, dtype=np.float64)[None, :] - mean[0]
+    tangent_x, normal_x = rel_x * tang[0], rel_x * normal[0]
+    envelope = np.empty((h, w), dtype=bool)
+    # Evaluate the same coordinates in strips to bound temporary memory.
+    for start in range(0, h, 128):
+        stop = min(h, start + 128)
+        rel_y = np.arange(start, stop, dtype=np.float64)[:, None] - mean[1]
+        tt = tangent_x + rel_y * tang[1]
+        nn = normal_x + rel_y * normal[1]
+        hw = np.interp(tt, centers, half_w, left=0.0, right=0.0)
+        envelope[start:stop] = (tt >= t_min) & (tt <= t_max) & (np.abs(nn) <= hw)
 
     if dilate_px > 0:
         kd = 2 * int(dilate_px) + 1
@@ -374,7 +382,7 @@ def _bite_like_hull_gaps(
         return out
 
     hull = _convex_hull_u8(base) > 0
-    filled = ndimage.binary_fill_holes(base)
+    filled = fill_holes(base)
     exterior_gap = hull & ~filled
     if not exterior_gap.any():
         return out
@@ -402,12 +410,15 @@ def _bite_like_hull_gaps(
     n, labels, stats, cents = cv2.connectedComponentsWithStats(
         exterior_gap.astype(np.uint8), connectivity=8
     )
+    has_exclusions = excl.any()
     for i in range(1, n):
         area = int(stats[i, cv2.CC_STAT_AREA])
         if area < int(min_area_px) or area > max_one:
             continue
-        comp = labels == i
-        depth = float(dist[comp].max()) if comp.any() else 0.0
+        x, y, w, h, _ = stats[i]
+        region = np.s_[y:y + h, x:x + w]
+        comp = labels[region] == i
+        depth = float(dist[region][comp].max())
         if depth < float(min_depth_px):
             continue
         chord = float(max(int(stats[i, cv2.CC_STAT_WIDTH]), int(stats[i, cv2.CC_STAT_HEIGHT])))
@@ -420,10 +431,10 @@ def _bite_like_hull_gaps(
                 continue
             if depth / max(chord, 1.0) < max(float(min_dc), 0.20):
                 continue
-        frac_excl = float((comp & excl).sum()) / float(area) if excl.any() else 0.0
+        frac_excl = float((comp & excl[region]).sum()) / float(area) if has_exclusions else 0.0
         if frac_excl >= 0.45 and not _centroid_is_lateral(cx, mid_x, width):
             continue
-        out |= comp
+        out[region] |= comp
     return out
 
 
@@ -487,12 +498,10 @@ def _drop_untouched_added_islands(
         return mask_bool
     # Dilate partial by 1 px so touching-at-edge counts as contact.
     touch = cv2.dilate(partial_bool.astype(np.uint8), np.ones((3, 3), np.uint8), 1) > 0
-    keep_added = np.zeros_like(added)
-    for i in range(1, n):
-        comp = labels == i
-        if np.any(comp & touch):
-            keep_added |= comp
-    return partial_bool | keep_added
+    keep = np.zeros(n, dtype=bool)
+    keep[labels[touch]] = True
+    keep[0] = False
+    return partial_bool | keep[labels]
 
 def _hull_exterior_margin_fill(
     mask: np.ndarray,
@@ -581,7 +590,7 @@ def _fill_lobed_margin_bites(
         return base
 
     hull = _convex_hull_u8(base) > 0
-    filled = ndimage.binary_fill_holes(base)
+    filled = fill_holes(base)
     exterior_gap = hull & ~filled
     if not exterior_gap.any():
         return base
@@ -632,21 +641,23 @@ def _fill_lobed_margin_bites(
 
     scored: list[tuple[float, int, int]] = []
     for i in range(1, n):
-        comp = labels == i
-        area = int(stats[i, cv2.CC_STAT_AREA])
-        depth = float(dist[comp].max()) if comp.any() else 0.0
+        x, y, w, h, area = map(int, stats[i])
         if area < int(min_area_px) or area > max_one:
             continue
+        region = np.s_[y:y + h, x:x + w]
+        comp = labels[region] == i
+        depth = float(dist[region][comp].max())
         if depth < float(min_depth_px) or depth > float(max_depth_px):
             continue
-        chord = _chord_of(comp)
+        full_component = labels == i
+        chord = _chord_of(full_component)
         dc = depth / max(chord, 1.0)
-        gy, gx = np.where(comp)
+        gy, gx = np.where(full_component)
         r_norm = float(np.sqrt((gy.mean() - cy) ** 2 + (gx.mean() - cx) ** 2) / rmax)
         # Contour arc / chord (true bites ~1.1–1.45; shallow lobe valleys higher).
         arc_ratio = 0.0
         if cnt_xy.size and chord > 0:
-            dil = cv2.dilate(comp.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+            dil = cv2.dilate(full_component.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
             border = dil & base
             by, bx = np.where(border)
             if by.size >= 2:
@@ -878,7 +889,7 @@ def refine_unet_mask(
     clip_to_partial_hull = bool(profile.get("clip_to_partial_hull", False))
     drop_untouched = bool(profile.get("drop_untouched_islands", False))
     hull_dilate = int(profile.get("partial_hull_dilate_px", 0))
-    fill_holes = bool(profile.get("fill_internal_holes", False))
+    fill_internal_holes = bool(profile.get("fill_internal_holes", False))
     serrated_bites = bool(profile.get("serrated_deep_bite_fill", False))
     lobed_bites = bool(profile.get("lobed_margin_bite_fill", False))
     hull_min_depth = float(profile.get("hull_min_depth_px", 5.0))
@@ -895,7 +906,7 @@ def refine_unet_mask(
         and not hull_margin_fill
         and not clip_to_partial_hull
         and not drop_untouched
-        and not fill_holes
+        and not fill_internal_holes
         and not serrated_bites
         and not lobed_bites
     ):
@@ -941,8 +952,8 @@ def refine_unet_mask(
 
     # Fill holes after paper-clip so enclosed herbivory voids stay closed even
     # when clip_color is on (serrated uses preserve_holes + this pass).
-    if fill_holes:
-        refined = ndimage.binary_fill_holes(refined)
+    if fill_internal_holes:
+        refined = fill_holes(refined)
 
     # Margin bites after clip/fill so paper-clip cannot erase them.
     if hull_margin_fill:
@@ -954,7 +965,7 @@ def refine_unet_mask(
             min_dc=hull_min_dc,
             max_area_frac=hull_max_area_frac,
         )
-        refined = ndimage.binary_fill_holes(refined)
+        refined = fill_holes(refined)
 
     if serrated_bites:
         refined = _bridge_serrated_margin_bites(
@@ -965,7 +976,7 @@ def refine_unet_mask(
             min_solidity=float(profile.get("bite_min_solidity", 0.90)),
         )
         # Triangles can enclose residual pockets — close them without a second clip.
-        refined = ndimage.binary_fill_holes(refined)
+        refined = fill_holes(refined)
 
     if lobed_bites:
         refined = _fill_lobed_margin_bites(

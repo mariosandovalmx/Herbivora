@@ -95,6 +95,10 @@ def contour_sources(state) -> dict[str, Callable[[], list[Path]]]:
     }
 
 
+ANALYSIS_CONTOUR_SOURCE = "Contour / ROI"
+ANALYSIS_WHITE_BG_SOURCE = "Segmented leaf (white background)"
+
+
 def analyze_sources(state) -> dict[str, Callable[[], list[Path]]]:
     def analyzed() -> list[Path]:
         out = state.output_path()
@@ -104,6 +108,9 @@ def analyze_sources(state) -> dict[str, Callable[[], list[Path]]]:
         jpgs = _glob_sorted(ad, "*_analyzed.jpg")
         return jpgs if jpgs else _glob_sorted(ad)
 
+    previous_stages = contour_sources(state)
     return {
         "Analyzed Results": analyzed,
+        ANALYSIS_CONTOUR_SOURCE: previous_stages[CONTOUR_EDIT_KEY],
+        ANALYSIS_WHITE_BG_SOURCE: previous_stages["Leaf (white_bg)"],
     }

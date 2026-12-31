@@ -37,7 +37,7 @@
 
 | Stage | What it does |
 |:------|:-------------|
-| **1. Segmentation** | Isolates leaves from the background (BiRefNet + MobileSAM, Intact Leaves, or Interactive) |
+| **1. Segmentation** | Isolates leaves from the background (BiRefNet + MobileSAM, Intact Leaves, Interactive, or MobileSAM automatic) |
 | **2. Contour / ROI** | Reconstructs the expected leaf silhouette with UNET Shape specialists and optional manual editing |
 | **3. Analysis** | Quantifies herbivory with a damage U-Net, including scraped tissue and frass-aware handling |
 
@@ -92,7 +92,7 @@ You do **not** need to install Python manually on Windows when using the recomme
 ## Typical workflow
 
 1. **Project** — set input / output folders; run **Check installation**. Optionally enable **Multiple leaves per photo**.
-2. **Segmentation** — BiRefNet + MobileSAM (recommended), Intact Leaves, or Interactive.
+2. **Segmentation** — BiRefNet + MobileSAM (recommended), Intact Leaves, Interactive, or MobileSAM automatic.
 3. **Contour / ROI** — pick leaf type (or Auto), run UNET Shape; optionally **Edit Contour**.
 4. **Analysis** — run the damage U-Net; optionally **Edit Damage**.
 
